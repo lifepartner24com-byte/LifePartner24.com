@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #f5efe2;
+  --bg-surface: #faf7f0;
+  --bg-surface-subtle: #efe7d6;
+  --ink-primary: #101e36;
+  --ink-secondary: #344563;
+  --ink-muted: #55647d;
+  --accent-gold: #b88924;
+  --accent-gold-text: #8f6813;
+  --accent-gold-soft: #f3e7c9;
+  --border-subtle: #ddd4c2;
+  --status-success: #166534;
+  --status-warning: #92400e;
+  --status-danger: #991b1b;
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-card: 0 1px 2px rgba(16, 30, 54, 0.05), 0 8px 24px -8px rgba(16, 30, 54, 0.08);
+  --shadow-elevated: 0 4px 12px rgba(16, 30, 54, 0.08), 0 20px 40px -12px rgba(16, 30, 54, 0.14);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0b1322;
+  --bg-surface: #142138;
+  --bg-surface-subtle: #1c2c49;
+  --ink-primary: #f5efe2;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+  --accent-gold: #d8ae48;
+  --accent-gold-text: #d8ae48;
+  --accent-gold-soft: #282213;
+  --border-subtle: #273a5c;
+  --status-success: #4ade80;
+  --status-warning: #fbbf24;
+  --status-danger: #f87171;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Telugu", "Noto Sans Devanagari", sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  body:has(dialog:modal) {
+    overflow: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: "Cormorant Garamond Variable", Georgia, "Palatino Linotype", serif;
+    overflow-wrap: anywhere;
+  }
+
+  h1 {
+    font-size: clamp(2rem, 4vw, 3.25rem);
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    font-size: clamp(1.4rem, 2.4vw, 2rem);
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+  }
+
+  input, select, textarea, progress {
+    accent-color: var(--accent-gold);
+  }
+
+  input:user-invalid, select:user-invalid, textarea:user-invalid {
+    border-color: var(--status-danger);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
+
+  dialog {
+    transition:
+      opacity 180ms var(--ease-calm),
+      transform 220ms var(--ease-calm),
+      overlay 180ms allow-discrete,
+      display 180ms allow-discrete;
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+
+  dialog[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      transform: translateY(6px) scale(0.99);
+    }
+  }
+
+  dialog::backdrop {
+    background-color: rgba(16, 30, 54, 0.55);
+    backdrop-filter: blur(2px);
+  }
+}
+
+.watermark-tile {
+  pointer-events: none;
+  user-select: none;
+  background-image: repeating-linear-gradient(
+    -30deg,
+    transparent,
+    transparent 90px,
+    rgba(184, 137, 36, 0.05) 90px,
+    rgba(184, 137, 36, 0.05) 92px
+  );
+}
+
+@keyframes lp-progress-sweep {
+  0% {
+    transform: translateX(-60%) scaleX(0.4);
+  }
+  50% {
+    transform: translateX(15%) scaleX(0.7);
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.35);
+  }
+}
+
+.animate-route-bar {
+  animation: lp-progress-sweep 900ms var(--ease-calm) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

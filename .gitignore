@@ -1,0 +1,32 @@
+# Dependencies & Build
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+
+# Environment & Secrets (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Local SQLite DB, Uploads & Backups (NEVER commit PII)
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.lp24bak
+
+# Logs & OS
+logs/
+*.log
+.DS_Store
+Thumbs.db
+tsconfig.tsbuildinfo
+next-env.d.ts
