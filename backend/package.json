@@ -27,7 +27,7 @@
     "jose": "6.2.19",
     "jsqr": "1.4.0",
     "mongodb": "^6.15.0",
-    "multer": "^1.4.5-lts.2",
+    "multer": "^2.5.0",
     "nodemailer": "^10.6.3",
     "pdfjs-dist": "6.5.438",
     "pino": "10.4.0",
@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
-    "@types/multer": "^1.4.12",
+    "@types/multer": "^2.3.0",
     "@types/node": "26.6.11",
     "@types/nodemailer": "^8.0.2",
     "mongodb-memory-server": "^10.1.4",
