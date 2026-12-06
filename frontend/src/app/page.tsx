@@ -121,8 +121,8 @@ export default async function HomePage() {
             <p className="mt-3.5 max-w-md text-sm leading-relaxed text-white/85 sm:text-base">
               Dedicated to{" "}
               <span className="font-semibold text-white">Hindu &amp; Christian Families</span> —
-              private, verification-first matchmaking guided personally by our Vidya Nagar advisors
-              from registration to mutual-consent family introductions.
+              private, verification-first matchmaking guided personally by our advisors from
+              registration to mutual-consent family introductions.
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
