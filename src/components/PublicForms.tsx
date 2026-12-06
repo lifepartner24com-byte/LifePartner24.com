@@ -7,6 +7,8 @@ import { TurnstileField } from "./TurnstileField";
 import { BusyButtonContent } from "./UiPrimitives";
 
 export function ContactFormClient() {
+  const previewMode =
+    process.env.NEXT_PUBLIC_LP_TEMP_DEPLOYMENT_MODE === "true";
   const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -21,6 +23,10 @@ export function ContactFormClient() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (previewMode) {
+      setError("Submitting enquiries is disabled in this temporary public preview.");
+      return;
+    }
     setError(null);
     if (!consentAccepted) {
       setError("Please confirm that we may contact you regarding this message.");
@@ -57,6 +63,11 @@ export function ContactFormClient() {
       noValidate={false}
     >
       <h2>Send a Message</h2>
+      {previewMode ? (
+        <div className="lp-alert-error" role="status">
+          Enquiry submission is unavailable while this website preview is active.
+        </div>
+      ) : null}
       {error ? (
         <div
           role="alert"
@@ -172,7 +183,7 @@ export function ContactFormClient() {
 
       <button
         type="submit"
-        disabled={busy}
+        disabled={busy || previewMode}
         className="lp-btn lp-btn-primary w-full sm:w-auto"
       >
         <BusyButtonContent busy={busy} idleLabel="Send Message" busyLabel="Sending..." />
@@ -182,6 +193,8 @@ export function ContactFormClient() {
 }
 
 export function EventEnquiryFormClient() {
+  const previewMode =
+    process.env.NEXT_PUBLIC_LP_TEMP_DEPLOYMENT_MODE === "true";
   const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -199,6 +212,10 @@ export function EventEnquiryFormClient() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (previewMode) {
+      setError("Submitting event enquiries is disabled in this temporary public preview.");
+      return;
+    }
     if (!consentAccepted) {
       setError("Please confirm that we may contact you regarding this event enquiry.");
       return;
@@ -235,6 +252,11 @@ export function EventEnquiryFormClient() {
       className="lp-card space-y-4 p-6 sm:p-8"
     >
       <h2>Request an Event Management Callback</h2>
+      {previewMode ? (
+        <div className="lp-alert-error" role="status">
+          Event enquiry submission is unavailable while this website preview is active.
+        </div>
+      ) : null}
       {error ? (
         <div
           role="alert"
@@ -368,7 +390,7 @@ export function EventEnquiryFormClient() {
 
       <button
         type="submit"
-        disabled={busy}
+        disabled={busy || previewMode}
         className="lp-btn lp-btn-primary w-full sm:w-auto"
       >
         <BusyButtonContent busy={busy} idleLabel="Submit Enquiry" busyLabel="Submitting..." />

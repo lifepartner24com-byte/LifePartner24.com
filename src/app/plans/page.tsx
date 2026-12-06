@@ -4,6 +4,7 @@ import { formatInrFromPaise } from "@/lib/format";
 import { loadPublicShellContext } from "@/lib/publicShell";
 import { getSsrAnonymousPrincipal } from "@/server/auth/ssr";
 import { listPublicPlans } from "@/server/dal";
+import { isTemporaryDeploymentMode } from "@/server/config/deployment";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export default async function PlansPage() {
   const [{ navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken }, anon] =
     await Promise.all([loadPublicShellContext(), getSsrAnonymousPrincipal()]);
   const plans = listPublicPlans(anon);
-  if (plans.length === 0) {
+  if (plans.length === 0 && !isTemporaryDeploymentMode()) {
     notFound();
   }
 
@@ -29,6 +30,13 @@ export default async function PlansPage() {
             Applicable fees are shared only by our registration desk after your verification call.
           </p>
         </header>
+
+        {isTemporaryDeploymentMode() ? (
+          <div className="lp-card p-6 text-sm text-[var(--ink-secondary)]">
+            Membership details are unavailable in this temporary public preview. No
+            membership fees or payments are collected on this deployment.
+          </div>
+        ) : null}
 
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {plans.map((plan) => (

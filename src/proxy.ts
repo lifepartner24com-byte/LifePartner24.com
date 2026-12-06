@@ -25,6 +25,15 @@ function isPrivateNoStorePath(pathname: string): boolean {
 
 export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
+  if (
+    process.env.LP_TEMP_DEPLOYMENT_MODE === "true" &&
+    pathname.startsWith("/api/")
+  ) {
+    return NextResponse.json(
+      { error: "This service is unavailable in the temporary public preview." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const nonce = generateNonce();
   const isDev = process.env.NODE_ENV !== "production";
 

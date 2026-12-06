@@ -10,6 +10,7 @@ import {
 import { BaseSQLiteDatabase, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { BetterSQLiteSession } from "drizzle-orm/better-sqlite3/session";
 import { getEnv } from "@/server/config/env";
+import { isTemporaryDeploymentMode } from "@/server/config/deployment";
 import * as schema from "./schema";
 
 type SchemaTables = ExtractTablesWithRelations<typeof schema>;
@@ -98,6 +99,11 @@ export function openEncryptedDatabase(options: OpenDbOptions = {}): DbConnection
 }
 
 export function getDbConnection(): DbConnection {
+  if (isTemporaryDeploymentMode()) {
+    throw new Error(
+      "Database-backed features are disabled in temporary deployment mode.",
+    );
+  }
   if (!singleton) {
     singleton = openEncryptedDatabase();
   }

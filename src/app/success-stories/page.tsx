@@ -3,6 +3,7 @@ import { PublicShell } from "@/components/SiteChrome";
 import { loadPublicShellContext } from "@/lib/publicShell";
 import { getSsrAnonymousPrincipal } from "@/server/auth/ssr";
 import { listPublishedSuccessStories } from "@/server/dal";
+import { isTemporaryDeploymentMode } from "@/server/config/deployment";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export default async function SuccessStoriesPage() {
   const [{ navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken }, anon] =
     await Promise.all([loadPublicShellContext(), getSsrAnonymousPrincipal()]);
   const stories = listPublishedSuccessStories(anon, "en");
-  if (stories.length === 0) {
+  if (stories.length === 0 && !isTemporaryDeploymentMode()) {
     notFound();
   }
 
@@ -28,6 +29,12 @@ export default async function SuccessStoriesPage() {
             Published only with recorded written consent from the families concerned.
           </p>
         </header>
+
+        {isTemporaryDeploymentMode() ? (
+          <div className="lp-card p-6 text-sm text-[var(--ink-secondary)]">
+            Success stories are not displayed in this temporary public preview.
+          </div>
+        ) : null}
 
         <div className="grid gap-6 md:grid-cols-2">
           {stories.map((story) => (

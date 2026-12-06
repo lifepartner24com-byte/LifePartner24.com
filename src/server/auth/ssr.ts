@@ -10,6 +10,7 @@ import {
 import { deriveCsrfToken } from "@/server/security/csrf";
 import { generateId, hmacKeyedHash } from "@/server/services/crypto";
 import { MEMBER_COOKIE_NAME, STAFF_COOKIE_NAME } from "./cookies";
+import { isTemporaryDeploymentMode } from "@/server/config/deployment";
 
 async function buildSsrAnonymousPrincipal(): Promise<AnonymousPrincipal> {
   const h = await headers();
@@ -35,6 +36,7 @@ export async function getSsrMemberSession(): Promise<{
   principal: MemberPrincipal;
   csrfToken: string;
 } | null> {
+  if (isTemporaryDeploymentMode()) return null;
   const cookieStore = await cookies();
   const token = cookieStore.get(MEMBER_COOKIE_NAME)?.value;
   if (!token) return null;
@@ -53,6 +55,7 @@ export async function getSsrStaffSession(): Promise<{
   principal: StaffPrincipal;
   csrfToken: string;
 } | null> {
+  if (isTemporaryDeploymentMode()) return null;
   const cookieStore = await cookies();
   const token = cookieStore.get(STAFF_COOKIE_NAME)?.value;
   if (!token) return null;

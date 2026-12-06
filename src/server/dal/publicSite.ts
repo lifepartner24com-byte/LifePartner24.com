@@ -29,6 +29,7 @@ import {
 import { writeAuditInTx } from "./audit";
 import { consumeDurableRateLimit } from "./rateLimit";
 import { NotFoundError, ValidationError, type Principal } from "./types";
+import { isTemporaryDeploymentMode } from "@/server/config/deployment";
 
 export interface PublicLookupItem {
   id: string;
@@ -61,6 +62,14 @@ export function getPublicNavVisibility(
   _principal: Principal,
   options: { db?: AppDb } = {},
 ): PublicNavVisibility {
+  if (isTemporaryDeploymentMode()) {
+    return {
+      about: true,
+      plans: true,
+      faq: true,
+      successStories: false,
+    };
+  }
   const cached = !options.db
     ? sharedCache.get<PublicNavVisibility>("public:nav_visibility")
     : undefined;
@@ -153,6 +162,17 @@ export function getPublishedContentPage(
   locale = "en",
   options: { db?: AppDb } = {},
 ) {
+  if (isTemporaryDeploymentMode() && slug === "about") {
+    return {
+      id: "preview-about",
+      slug: "about",
+      locale,
+      title: "About Lifepartner24",
+      bodyMd:
+        "Lifepartner24 is a privacy-first matrimonial platform in Hyderabad, offering personally guided matchmaking and family introductions.\n\nPublic profile services, verification records and submitted information remain unavailable while this temporary preview is active.",
+      updatedAt: 0,
+    };
+  }
   const db = options.db ?? getDbConnection().db;
   return (
     db
@@ -180,6 +200,7 @@ export function listPublicPlans(
   _principal: Principal,
   options: { db?: AppDb } = {},
 ): PublicPlanSummary[] {
+  if (isTemporaryDeploymentMode()) return [];
   const db = options.db ?? getDbConnection().db;
   const rows = db
     .select({
@@ -223,6 +244,26 @@ export function listPublishedFaqs(
   locale = "en",
   options: { db?: AppDb } = {},
 ) {
+  if (isTemporaryDeploymentMode()) {
+    return [
+      {
+        id: "preview-faq-1",
+        category: "General",
+        question: "Is registration available in this preview?",
+        answerMd:
+          "Registration and account services are disabled in this temporary public preview.",
+        sortOrder: 1,
+      },
+      {
+        id: "preview-faq-2",
+        category: "Privacy",
+        question: "Will a preview submission be stored?",
+        answerMd:
+          "No. Temporary preview mode does not store user details, registrations or enquiries.",
+        sortOrder: 2,
+      },
+    ];
+  }
   const db = options.db ?? getDbConnection().db;
   return db
     .select({
@@ -243,6 +284,7 @@ export function listPublishedSuccessStories(
   locale = "en",
   options: { db?: AppDb } = {},
 ) {
+  if (isTemporaryDeploymentMode()) return [];
   const db = options.db ?? getDbConnection().db;
   return db
     .select({
@@ -416,6 +458,7 @@ export function getPublicFeaturedProfiles(
   _principal: Principal,
   options: { limit?: number; now?: number; db?: AppDb } = {},
 ): FeaturedPublicProfile[] {
+  if (isTemporaryDeploymentMode()) return [];
   const db = options.db ?? getDbConnection().db;
   const now = options.now ?? Date.now();
   const limit = Math.min(Math.max(options.limit ?? 8, 1), 16);
@@ -488,6 +531,9 @@ export function getPublicProfileDetail(
   profileId: string,
   options: { now?: number; db?: AppDb } = {},
 ): PublicProfileDetail {
+  if (isTemporaryDeploymentMode()) {
+    throw new NotFoundError("Profile preview is unavailable");
+  }
   const db = options.db ?? getDbConnection().db;
   const now = options.now ?? Date.now();
 

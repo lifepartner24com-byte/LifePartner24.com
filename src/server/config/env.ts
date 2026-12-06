@@ -19,6 +19,10 @@ const fieldKeysSchema = z
 
 const envSchema = z
   .object({
+    LP_TEMP_DEPLOYMENT_MODE: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     APP_HOST: z.string().min(1).default("127.0.0.1"),
     APP_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -38,6 +42,7 @@ const envSchema = z
     FIELD_KEYS: fieldKeysSchema,
     FILE_KEK: hexKey64Schema,
     HMAC_PEPPER: hexKey64Schema,
+    OTP_HMAC_KEY: hexKey64Schema,
     URL_SIGNING_KEY: hexKey64Schema,
     BACKUP_KEY: hexKey64Schema,
 
@@ -45,6 +50,7 @@ const envSchema = z
     CF_ACCESS_AUD: z.string().optional(),
     TURNSTILE_SITE_KEY: z.string().optional(),
     TURNSTILE_SECRET_KEY: z.string().optional(),
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().optional(),
 
     SMS_PROVIDER: z.enum(["console", "dlt_http"]).default("console"),
     SMS_DAILY_BUDGET: z.coerce.number().int().min(1).max(100000).default(200),
@@ -64,7 +70,7 @@ const envSchema = z
       .transform((v) => v === "true"),
   })
   .superRefine((data, ctx) => {
-    if (data.NODE_ENV === "production") {
+    if (data.NODE_ENV === "production" && !data.LP_TEMP_DEPLOYMENT_MODE) {
       if (data.ALLOW_DEV_HOST_OVERRIDE) {
         ctx.addIssue({
           code: "custom",
@@ -92,7 +98,26 @@ const envSchema = z
 export type AppEnv = z.infer<typeof envSchema>;
 
 export function parseEnv(raw: NodeJS.ProcessEnv): AppEnv {
-  const parsed = envSchema.safeParse(raw);
+  const preview = raw.LP_TEMP_DEPLOYMENT_MODE === "true";
+  const normalized: NodeJS.ProcessEnv = preview
+    ? {
+        ...raw,
+        DB_PATH: raw.DB_PATH ?? ":memory:",
+        FILES_DIR: raw.FILES_DIR ?? ":preview:",
+        BACKUP_DIR: raw.BACKUP_DIR ?? ":preview:",
+        LOG_DIR: raw.LOG_DIR ?? ":preview:",
+        DB_KEY: raw.DB_KEY ?? "preview-only-key-not-for-real-data",
+        FIELD_KEYS: raw.FIELD_KEYS ?? `1:${"0".repeat(64)}`,
+        FILE_KEK: raw.FILE_KEK ?? "0".repeat(64),
+        HMAC_PEPPER: raw.HMAC_PEPPER ?? "0".repeat(64),
+        OTP_HMAC_KEY: raw.OTP_HMAC_KEY ?? "0".repeat(64),
+        URL_SIGNING_KEY: raw.URL_SIGNING_KEY ?? "0".repeat(64),
+        BACKUP_KEY: raw.BACKUP_KEY ?? "0".repeat(64),
+        EMAIL_PROVIDER: raw.EMAIL_PROVIDER ?? "console",
+        SMS_PROVIDER: raw.SMS_PROVIDER ?? "console",
+      }
+    : raw;
+  const parsed = envSchema.safeParse(normalized);
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((i) => `${i.path.join(".") || "env"}: ${i.message}`)
