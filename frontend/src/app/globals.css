@@ -47,7 +47,13 @@
     background-color: var(--bg-canvas);
     color: var(--ink-primary);
     scroll-behavior: smooth;
-    scrollbar-gutter: stable;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
   }
 
   body {

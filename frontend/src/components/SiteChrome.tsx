@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -71,9 +71,8 @@ export function FraudNoticeCard({ compact = false }: { compact?: boolean }) {
   return (
     <aside
       aria-label="Payment and verification note"
-      className={`flex items-start gap-3 rounded-xl border border-[var(--accent-gold-light)] bg-[var(--accent-gold-soft)] ${
-        compact ? "p-3.5 text-xs" : "p-4 text-sm"
-      } text-[var(--ink-primary)]`}
+      className={`flex items-start gap-3 rounded-xl border border-[var(--accent-gold-light)] bg-[var(--accent-gold-soft)] ${compact ? "p-3.5 text-xs" : "p-4 text-sm"
+        } text-[var(--ink-primary)]`}
     >
       <ShieldAlert
         className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-gold-text)]"
@@ -91,17 +90,29 @@ export function PublicHeader({
   isMemberSignedIn,
   isAdminSignedIn = false,
   csrfToken = null,
+  transparentHero = false,
 }: {
   navVisibility: PublicNavVisibility;
   isMemberSignedIn: boolean;
   isAdminSignedIn?: boolean;
   csrfToken?: string | null;
+  transparentHero?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const drawerRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (!transparentHero) return;
+    const onScroll = () => setScrolled(window.scrollY > 40);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [transparentHero]);
+
+  const overHero = transparentHero && !scrolled;
 
   useEffect(() => {
     const dlg = drawerRef.current;
@@ -149,7 +160,14 @@ export function PublicHeader({
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 backdrop-blur-sm">
+      <header
+        className={
+          overHero
+            ? "fixed inset-x-0 top-0 z-30 border-0 bg-gradient-to-b from-[#19181f]/55 to-transparent backdrop-blur-[2px] transition-colors duration-300"
+            : `${transparentHero ? "fixed inset-x-0 top-0" : "sticky top-0"
+            } z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 backdrop-blur-sm transition-colors duration-300`
+        }
+      >
         <div className="lp-container grid h-[68px] grid-cols-[auto_1fr_auto] items-center gap-4">
           <Link
             href="/"
@@ -166,10 +184,16 @@ export function PublicHeader({
               className="h-11 w-auto rounded-md bg-[var(--white)] object-contain"
             />
             <span className="leading-tight">
-              <span className="block font-display text-lg font-semibold tracking-tight text-[var(--ink-primary)] sm:text-xl">
+              <span
+                className={`block font-display text-lg font-semibold tracking-tight sm:text-xl ${overHero ? "text-white" : "text-[var(--ink-primary)]"
+                  }`}
+              >
                 <BrandWordmark />
               </span>
-              <span className="block text-[10px] font-semibold tracking-[0.22em] text-[var(--accent-gold-text)] uppercase">
+              <span
+                className={`block text-[10px] font-semibold tracking-[0.22em] uppercase ${overHero ? "text-[#ded1a3]" : "text-[var(--accent-gold-text)]"
+                  }`}
+              >
                 Matrimony
               </span>
             </span>
@@ -186,11 +210,14 @@ export function PublicHeader({
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`border-b-2 py-1 text-sm font-medium whitespace-nowrap transition-colors ${
-                    active
+                  className={`border-b-2 py-1 text-sm font-medium whitespace-nowrap transition-colors ${overHero
+                    ? active
+                      ? "border-[#ded1a3] text-white"
+                      : "border-transparent text-white/85 hover:text-white"
+                    : active
                       ? "border-[var(--accent-gold)] text-[var(--ink-primary)]"
                       : "border-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </Link>
@@ -204,9 +231,17 @@ export function PublicHeader({
                 <Link
                   href={accountHref}
                   aria-label={accountLabel}
-                  className="inline-flex items-center gap-2 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:text-[var(--accent-gold-text)]"
+                  className={`inline-flex items-center gap-2 text-sm font-medium transition-colors ${overHero
+                    ? "text-white hover:text-[#ded1a3]"
+                    : "text-[var(--ink-primary)] hover:text-[var(--accent-gold-text)]"
+                    }`}
                 >
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--accent-gold)] text-[var(--accent-gold-text)]">
+                  <span
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-full border ${overHero
+                      ? "border-[#ded1a3] text-[#ded1a3]"
+                      : "border-[var(--accent-gold)] text-[var(--accent-gold-text)]"
+                      }`}
+                  >
                     <UserRound className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span>{accountLabel}</span>
@@ -216,7 +251,10 @@ export function PublicHeader({
                     type="button"
                     disabled={loggingOut}
                     onClick={() => void handleLogout()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--accent-gold)] hover:text-[var(--ink-primary)]"
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${overHero
+                      ? "border-white/25 bg-white/10 text-white hover:border-[#ded1a3]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-gold)] hover:text-[var(--ink-primary)]"
+                      }`}
                   >
                     <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Logout</span>
@@ -226,11 +264,9 @@ export function PublicHeader({
             ) : (
               <Link
                 href="/login"
-                className="hidden items-center gap-2 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:text-[var(--accent-gold-text)] lg:inline-flex"
+                className="hidden items-center gap-2 rounded-full bg-[var(--accent-pink)] px-4 py-1.5 text-sm font-medium text-white shadow-sm transition-all hover:bg-[var(--accent-pink-hover)] lg:inline-flex"
               >
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--accent-gold)] text-[var(--accent-gold-text)]">
-                  <UserRound className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <UserRound className="h-3.5 w-3.5 text-white/90" aria-hidden="true" />
                 <span>Login</span>
               </Link>
             )}
@@ -240,7 +276,10 @@ export function PublicHeader({
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={drawerOpen}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-primary)] lg:hidden"
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-lg border lg:hidden ${overHero
+                ? "border-white/30 text-white"
+                : "border-[var(--border-subtle)] text-[var(--ink-primary)]"
+                }`}
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -281,11 +320,10 @@ export function PublicHeader({
               href={item.href}
               onClick={() => setDrawerOpen(false)}
               aria-current={pathname === item.href ? "page" : undefined}
-              className={`flex min-h-[48px] items-center rounded-lg px-3 text-[0.95rem] font-medium hover:bg-[var(--bg-surface-subtle)] ${
-                pathname === item.href
-                  ? "text-[var(--accent-gold-text)]"
-                  : "text-[var(--ink-primary)]"
-              }`}
+              className={`flex min-h-[48px] items-center rounded-lg px-3 text-[0.95rem] font-medium hover:bg-[var(--bg-surface-subtle)] ${pathname === item.href
+                ? "text-[var(--accent-gold-text)]"
+                : "text-[var(--ink-primary)]"
+                }`}
             >
               {item.label}
             </Link>
@@ -361,14 +399,14 @@ export function PublicFooter() {
   ];
 
   return (
-    <footer className="mt-20 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
-      <div className="lp-container py-12">
-        <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1.4fr]">
+    <footer className="mt-12 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
+      <div className="lp-container py-6">
+        <div className="grid gap-5 md:grid-cols-[1.35fr_0.9fr_1.45fr] md:items-start">
           <div>
-            <p className="font-display text-xl">
+            <p className="font-display text-lg">
               <BrandWordmark /> Matrimony
             </p>
-            <p className="mt-3 max-w-sm text-sm text-[var(--ink-secondary)]">
+            <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[var(--ink-secondary)]">
               A trusted, privacy-first matrimonial platform bringing compatible individuals and
               families together. {BRAND_CONTACT.communities}.
             </p>
@@ -376,7 +414,7 @@ export function PublicFooter() {
 
           <nav aria-label="Footer navigation">
             <p className="lp-eyebrow">Quick Links</p>
-            <ul className="mt-3 space-y-2 text-sm">
+            <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
               {links.map((l) => (
                 <li key={l.href}>
                   <Link
@@ -390,44 +428,46 @@ export function PublicFooter() {
             </ul>
           </nav>
 
-          <div className="space-y-2.5 text-sm text-[var(--ink-secondary)]">
+          <div className="space-y-1.5 text-xs text-[var(--ink-secondary)]">
             <p className="lp-eyebrow">Contact</p>
-            <p className="mt-3 flex items-start gap-2">
+            <p className="mt-2 flex items-start gap-2">
               <MapPin
-                className="mt-1 h-4 w-4 shrink-0 text-[var(--accent-gold-text)]"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-gold-text)]"
                 aria-hidden="true"
               />
               <span>{BRAND_CONTACT.address}</span>
             </p>
-            <p className="flex items-center gap-2">
-              <Mail
-                className="h-4 w-4 shrink-0 text-[var(--accent-gold-text)]"
-                aria-hidden="true"
-              />
-              <a
-                href={`mailto:${BRAND_CONTACT.email}`}
-                className="break-all hover:text-[var(--ink-primary)]"
-              >
-                {BRAND_CONTACT.email}
-              </a>
-            </p>
-            {BRAND_CONTACT.phones.map((ph) => (
-              <p key={ph.href} className="flex items-center gap-2">
-                <Phone
-                  className="h-4 w-4 shrink-0 text-[var(--accent-gold-text)]"
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <p className="flex items-center gap-1.5">
+                <Mail
+                  className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold-text)]"
                   aria-hidden="true"
                 />
-                <a href={ph.href} className="hover:text-[var(--ink-primary)]">
-                  {ph.display}
+                <a
+                  href={`mailto:${BRAND_CONTACT.email}`}
+                  className="break-all hover:text-[var(--ink-primary)]"
+                >
+                  {BRAND_CONTACT.email}
                 </a>
               </p>
-            ))}
+              {BRAND_CONTACT.phones.map((ph) => (
+                <p key={ph.href} className="flex items-center gap-1.5">
+                  <Phone
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold-text)]"
+                    aria-hidden="true"
+                  />
+                  <a href={ph.href} className="whitespace-nowrap hover:text-[var(--ink-primary)]">
+                    {ph.display}
+                  </a>
+                </p>
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col gap-3 border-t border-[var(--border-subtle)] pt-5 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-5 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-3.5 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
           <p>© {year} Lifepartner24.com Matrimony. All rights reserved.</p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <Link href="/legal/privacy" className="hover:text-[var(--ink-primary)]">
               Privacy Policy
             </Link>
@@ -438,7 +478,7 @@ export function PublicFooter() {
               href="/admin/login"
               aria-label="Admin Login"
               title="Admin Login"
-              className="inline-flex items-center justify-center rounded-md p-1.5 text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--ink-primary)]"
+              className="inline-flex items-center justify-center rounded-md p-1 text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--ink-primary)]"
             >
               <LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
@@ -446,130 +486,6 @@ export function PublicFooter() {
         </div>
       </div>
     </footer>
-  );
-}
-
-function subscribeCookieChoice(cb: () => void): () => void {
-  window.addEventListener("lp24-cookie-change", cb);
-  window.addEventListener("storage", cb);
-  return () => {
-    window.removeEventListener("lp24-cookie-change", cb);
-    window.removeEventListener("storage", cb);
-  };
-}
-
-function getCookieDismissedSnapshot(): boolean {
-  try {
-    if (window.localStorage.getItem("lp24_cookie_choice")) return true;
-    return document.cookie.split(";").some((c) => c.trim().startsWith("lp24_cookie_choice="));
-  } catch {
-    return true;
-  }
-}
-
-function persistCookieChoice(record: string): void {
-  try {
-    window.localStorage.setItem("lp24_cookie_choice", record);
-  } catch {
-    // Ignore storage errors
-  }
-  try {
-    const secure = window.location.protocol === "https:" ? "; Secure" : "";
-    document.cookie = `lp24_cookie_choice=${encodeURIComponent(record)}; Max-Age=31536000; Path=/; SameSite=Lax${secure}`;
-  } catch {
-    // Ignore cookie errors
-  }
-}
-
-export function CookieConsentBanner() {
-  const dismissed = useSyncExternalStore(
-    subscribeCookieChoice,
-    getCookieDismissedSnapshot,
-    () => true,
-  );
-  const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
-  const [sessionHidden, setSessionHidden] = useState(false);
-
-  // Record first impression so the banner shows only once per browser even if user navigates away
-  useEffect(() => {
-    if (dismissed) return;
-    const markSeen = () => {
-      if (!getCookieDismissedSnapshot()) {
-        persistCookieChoice(`essential_only:analytics=false:${Date.now()}`);
-      }
-    };
-    window.addEventListener("pagehide", markSeen);
-    const timer = window.setTimeout(markSeen, 4000);
-    return () => {
-      window.removeEventListener("pagehide", markSeen);
-      window.clearTimeout(timer);
-    };
-  }, [dismissed]);
-
-  if (dismissed || sessionHidden) return null;
-
-  const choose = (choice: "essential_only" | "accept_all") => {
-    const record =
-      choice === "accept_all"
-        ? `accept_all:analytics=${analyticsEnabled}:${Date.now()}`
-        : `essential_only:analytics=false:${Date.now()}`;
-    persistCookieChoice(record);
-    setSessionHidden(true);
-    window.dispatchEvent(new Event("lp24-cookie-change"));
-  };
-
-  return (
-    <aside
-      aria-label="Cookie preference banner"
-      className="fixed inset-x-3 bottom-3 z-30 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--ink-secondary)] shadow-[var(--shadow-elevated)] sm:right-auto sm:max-w-md"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <p className="font-semibold text-[var(--ink-primary)]">Cookies &amp; Privacy</p>
-        <button
-          type="button"
-          onClick={() => choose("essential_only")}
-          aria-label="Close cookie banner"
-          className="rounded-md p-0.5 text-[var(--ink-muted)] hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--ink-primary)]"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      </div>
-      <p className="mt-1">
-        Lifepartner24.com uses strictly necessary cookies for login sessions and security. No
-        third-party advertising trackers are used.
-      </p>
-      <div className="mt-2.5 flex flex-wrap gap-4 border-t border-[var(--border-subtle)] pt-2">
-        <label className="inline-flex items-center gap-1.5 font-medium text-[var(--ink-primary)]">
-          <input type="checkbox" checked disabled className="h-3.5 w-3.5 rounded" />
-          <span>Necessary (Always On)</span>
-        </label>
-        <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[var(--ink-primary)]">
-          <input
-            type="checkbox"
-            checked={analyticsEnabled}
-            onChange={(e) => setAnalyticsEnabled(e.target.checked)}
-            className="h-3.5 w-3.5 rounded"
-          />
-          <span>Analytics (Optional)</span>
-        </label>
-      </div>
-      <div className="mt-3 flex gap-2">
-        <button
-          type="button"
-          onClick={() => choose("essential_only")}
-          className="lp-btn lp-btn-quiet lp-btn-sm flex-1"
-        >
-          Reject optional
-        </button>
-        <button
-          type="button"
-          onClick={() => choose("accept_all")}
-          className="lp-btn lp-btn-secondary lp-btn-sm flex-1"
-        >
-          Accept selected
-        </button>
-      </div>
-    </aside>
   );
 }
 
@@ -602,6 +518,7 @@ export function PublicShell({
   isAdminSignedIn = false,
   csrfToken = null,
   bare = false,
+  transparentHero = false,
   children,
 }: {
   navVisibility: PublicNavVisibility;
@@ -609,6 +526,7 @@ export function PublicShell({
   isAdminSignedIn?: boolean;
   csrfToken?: string | null;
   bare?: boolean;
+  transparentHero?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -618,12 +536,12 @@ export function PublicShell({
         isMemberSignedIn={isMemberSignedIn}
         isAdminSignedIn={isAdminSignedIn}
         csrfToken={csrfToken}
+        transparentHero={transparentHero}
       />
       <main id="main-content" className={bare ? "flex-1" : "lp-container flex-1 py-10 sm:py-14"}>
         {children}
       </main>
       <PublicFooter />
-      <CookieConsentBanner />
       <BackToTopButton />
     </div>
   );
