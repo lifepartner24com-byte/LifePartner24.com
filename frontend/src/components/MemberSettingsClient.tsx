@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, KeyRound, UserRound } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Trash2, UserRound } from "lucide-react";
 import { apiRequest } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
 import { BusyButtonContent } from "./UiPrimitives";
@@ -32,6 +32,11 @@ export function MemberSettingsClient({
   const [showPass, setShowPass] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const saveAccount = async (e: FormEvent) => {
     e.preventDefault();
@@ -72,6 +77,31 @@ export function MemberSettingsClient({
       setPasswordError(err instanceof Error ? err.message : "Could not change password.");
     } finally {
       setSavingPassword(false);
+    }
+  };
+
+  const deleteAccount = async (e: FormEvent) => {
+    e.preventDefault();
+    setDeleteError(null);
+    if (deleteConfirm.trim().toUpperCase() !== "DELETE") {
+      setDeleteError("Please type DELETE to confirm permanent account deletion.");
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      await apiRequest("/api/account/settings", {
+        method: "DELETE",
+        csrfToken,
+        body: {
+          currentPassword: deletePassword,
+          confirmationText: deleteConfirm.trim(),
+        },
+      });
+      pushToast("Your account and all associated data have been permanently deleted.", "success");
+      window.location.assign("/");
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "Could not delete account.");
+      setDeletingAccount(false);
     }
   };
 
@@ -215,6 +245,62 @@ export function MemberSettingsClient({
           >
             Manage active sessions
           </Link>
+        </div>
+      </form>
+
+      <form
+        onSubmit={(e) => void deleteAccount(e)}
+        className="lp-card space-y-4 border-rose-200 bg-rose-50/40 p-6 sm:p-8"
+      >
+        <div className="flex items-center gap-2 text-rose-800">
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          <h2 className="!text-xl text-rose-900">Delete Account Permanently</h2>
+        </div>
+        <p className="text-sm text-[var(--ink-secondary)]">
+          This permanently deletes your account, all matrimonial profiles, biodata, partner
+          preferences, uploaded photos and documents, drafts, suggestions, notifications, and active
+          sessions. This action cannot be undone.
+        </p>
+
+        {deleteError ? (
+          <div role="alert" className="lp-alert-error">
+            {deleteError}
+          </div>
+        ) : null}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="lp-label">
+            Current Password *
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              className="lp-input"
+            />
+          </label>
+          <label className="lp-label">
+            Type DELETE to Confirm *
+            <input
+              type="text"
+              required
+              placeholder="DELETE"
+              value={deleteConfirm}
+              onChange={(e) => setDeleteConfirm(e.target.value)}
+              className="lp-input"
+            />
+          </label>
+        </div>
+
+        <div className="pt-1">
+          <button
+            type="submit"
+            disabled={deletingAccount || deleteConfirm.trim().toUpperCase() !== "DELETE"}
+            className="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <BusyButtonContent busy={deletingAccount} idleLabel="Delete My Account & All Data" />
+          </button>
         </div>
       </form>
     </div>

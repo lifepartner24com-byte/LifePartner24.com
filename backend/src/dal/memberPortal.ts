@@ -1,3 +1,4 @@
+import { verify as argon2Verify } from "@node-rs/argon2";
 import type { Db, GridFSBucket } from "mongodb";
 import { getEnv } from "@/config/env";
 import { asBuffer, getDbConnection, withTransaction } from "@/db/client";
@@ -11,6 +12,7 @@ import {
   sha256Token,
 } from "@/services/crypto";
 import {
+  deleteStoredFile,
   encryptAndStoreFile,
   readAndDecryptFile,
   signFileAccessUrl,
@@ -22,6 +24,7 @@ import { consumeDurableRateLimit } from "./rateLimit";
 import {
   ConflictError,
   NotFoundError,
+  UnauthorizedError,
   ValidationError,
   type MemberPrincipal,
   type Principal,
@@ -1398,4 +1401,186 @@ export async function downloadMemberDataExport(
     filename: `lifepartner24-export-${exportId}.json`,
     content: bytes.toString("utf8"),
   };
+}
+
+export async function deleteOwnAccountCompletely(
+  principal: MemberPrincipal,
+  input: {
+    currentPassword: string;
+    confirmationText: string;
+    db?: Db;
+    filesDir?: string;
+    gridFs?: GridFSBucket;
+  },
+): Promise<{ deleted: true }> {
+  if (principal.kind !== "member") {
+    throw new UnauthorizedError("Member authentication required");
+  }
+  if ((input.confirmationText ?? "").trim().toUpperCase() !== "DELETE") {
+    throw new ValidationError("Please type DELETE to confirm permanent account deletion.");
+  }
+
+  const conn = input.db && (input.filesDir || input.gridFs) ? null : await getDbConnection();
+  const db = input.db ?? conn!.db;
+  const cols = getCollections(db);
+
+  const acct = await cols.accounts.findOne({ id: principal.accountId, deletedAt: null });
+  if (!acct) {
+    throw new NotFoundError("Account not found");
+  }
+  if (acct.passwordHash) {
+    const ok = await argon2Verify(acct.passwordHash, input.currentPassword).catch(() => false);
+    if (!ok) {
+      throw new UnauthorizedError("Current password is incorrect");
+    }
+  }
+
+  const [profileRows, caseRows, privacyReqRows] = await Promise.all([
+    cols.profiles.findAll({ accountId: principal.accountId }, { projection: { id: 1 } }),
+    cols.cases.findAll({ accountId: principal.accountId }, { projection: { id: 1 } }),
+    cols.privacyRequests.findAll({ accountId: principal.accountId }, { projection: { id: 1 } }),
+  ]);
+
+  const profileIds = profileRows.map((p) => p.id);
+  const caseIds = caseRows.map((c) => c.id);
+  const privacyReqIds = privacyReqRows.map((r) => r.id);
+
+  const [photoRows, docRows, exportRows, introRows] = await Promise.all([
+    profileIds.length > 0
+      ? cols.photos.findAll(
+          { profileId: { $in: profileIds } },
+          { projection: { id: 1, fileKey: 1, variants: 1 } },
+        )
+      : Promise.resolve([]),
+    profileIds.length > 0
+      ? cols.documents.findAll(
+          { profileId: { $in: profileIds } },
+          { projection: { id: 1, fileKey: 1, pagesJson: 1 } },
+        )
+      : Promise.resolve([]),
+    privacyReqIds.length > 0
+      ? cols.dataExports.findAll(
+          { privacyRequestId: { $in: privacyReqIds } },
+          { projection: { fileKey: 1 } },
+        )
+      : Promise.resolve([]),
+    profileIds.length > 0
+      ? cols.introductions.findAll(
+          { $or: [{ aProfileId: { $in: profileIds } }, { bProfileId: { $in: profileIds } }] },
+          { projection: { id: 1 } },
+        )
+      : Promise.resolve([]),
+  ]);
+
+  const photoIds = photoRows.map((p) => p.id);
+  const introIds = introRows.map((i) => i.id);
+
+  const fileKeys = new Set<string>();
+  for (const p of photoRows) {
+    fileKeys.add(p.fileKey);
+    try {
+      const variants = JSON.parse(p.variants) as Record<string, { fileKey?: string }>;
+      for (const v of Object.values(variants)) {
+        if (v?.fileKey) fileKeys.add(v.fileKey);
+      }
+    } catch {
+      // ignore malformed variants
+    }
+  }
+  for (const d of docRows) {
+    fileKeys.add(d.fileKey);
+    try {
+      const pages = JSON.parse(d.pagesJson) as Array<{ fileKey?: string }>;
+      for (const pg of pages) {
+        if (pg?.fileKey) fileKeys.add(pg.fileKey);
+      }
+    } catch {
+      // ignore malformed pages
+    }
+  }
+  for (const e of exportRows) {
+    fileKeys.add(e.fileKey);
+  }
+
+  await withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+
+    if (photoIds.length > 0) {
+      await txCols.photoHashBands.deleteMany({ photoId: { $in: photoIds } });
+    }
+    if (profileIds.length > 0) {
+      await Promise.all([
+        txCols.photos.deleteMany({ profileId: { $in: profileIds } }),
+        txCols.documents.deleteMany({ profileId: { $in: profileIds } }),
+        txCols.profileBiodata.deleteMany({ profileId: { $in: profileIds } }),
+        txCols.partnerPreferences.deleteMany({ profileId: { $in: profileIds } }),
+        txCols.profileVisibility.deleteMany({ profileId: { $in: profileIds } }),
+        txCols.profileSearch.deleteMany({ profileId: { $in: profileIds } }),
+        txCols.duplicateFlags.deleteMany({
+          $or: [{ profileId: { $in: profileIds } }, { otherProfileId: { $in: profileIds } }],
+        }),
+        txCols.suggestions.deleteMany({
+          $or: [
+            { profileId: { $in: profileIds } },
+            { candidateProfileId: { $in: profileIds } },
+          ],
+        }),
+        txCols.introductions.deleteMany({
+          $or: [{ aProfileId: { $in: profileIds } }, { bProfileId: { $in: profileIds } }],
+        }),
+      ]);
+    }
+    if (introIds.length > 0) {
+      await txCols.meetings.deleteMany({ introductionId: { $in: introIds } });
+    }
+    if (caseIds.length > 0) {
+      await Promise.all([
+        txCols.callbackRequests.deleteMany({ caseId: { $in: caseIds } }),
+        txCols.staffAlerts.deleteMany({ caseId: { $in: caseIds } }),
+      ]);
+    }
+    if (privacyReqIds.length > 0) {
+      await txCols.dataExports.deleteMany({ privacyRequestId: { $in: privacyReqIds } });
+    }
+
+    await Promise.all([
+      txCols.callbackRequests.deleteMany({ accountId: principal.accountId }),
+      txCols.intakeDrafts.deleteMany({ accountId: principal.accountId }),
+      txCols.notifications.deleteMany({ accountId: principal.accountId }),
+      txCols.notificationPreferences.deleteMany({ accountId: principal.accountId }),
+      txCols.riskFlags.deleteMany({ accountId: principal.accountId }),
+      txCols.privacyRequests.deleteMany({ accountId: principal.accountId }),
+      txCols.cases.deleteMany({ accountId: principal.accountId }),
+      txCols.profiles.deleteMany({ accountId: principal.accountId }),
+      txCols.passwordResetTokens.deleteMany({ accountId: principal.accountId }),
+      txCols.emailVerificationTokens.deleteMany({ accountId: principal.accountId }),
+      txCols.memberSessions.deleteMany({ accountId: principal.accountId }),
+      txCols.accounts.deleteOne({ id: principal.accountId }),
+    ]);
+
+    await writeAuditInTx(principal, txDb, {
+      action: "account.self_deleted",
+      entityType: "account",
+      entityId: principal.accountId,
+      outcome: "success",
+      metadata: {
+        deletedProfiles: profileIds.length,
+        deletedCases: caseIds.length,
+      },
+    });
+  }, db);
+
+  const storageOpts = {
+    filesDir: input.filesDir,
+    gridFs: input.gridFs ?? conn?.gridFs,
+  };
+  for (const key of fileKeys) {
+    try {
+      await deleteStoredFile(key, storageOpts);
+    } catch {
+      // Best-effort blob cleanup after DB transaction succeeded
+    }
+  }
+
+  return { deleted: true };
 }

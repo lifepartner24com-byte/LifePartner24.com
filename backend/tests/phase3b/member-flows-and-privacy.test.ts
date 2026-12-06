@@ -3,6 +3,7 @@ import {
   confirmEmailVerificationToken,
   ConflictError,
   createMemberPrivacyRequest,
+  deleteOwnAccountCompletely,
   downloadMemberDataExport,
   getLatestIntakeDraft,
   getMemberDashboard,
@@ -242,5 +243,30 @@ describe("Phase 3B Member Intake, Stage 2 Consents, Identity Lock & DPDP Privacy
         db,
       }),
     ).rejects.toThrow(ValidationError);
+
+    // Full permanent account deletion wipes account, profiles, biodata, cases, drafts, exports & GridFS blobs
+    await expect(
+      deleteOwnAccountCompletely(member, {
+        currentPassword: "any",
+        confirmationText: "NOPE",
+        db,
+        gridFs,
+      }),
+    ).rejects.toThrow(ValidationError);
+
+    const deleted = await deleteOwnAccountCompletely(member, {
+      currentPassword: "unused-no-password-account",
+      confirmationText: "DELETE",
+      db,
+      gridFs,
+    });
+    expect(deleted.deleted).toBe(true);
+    expect(await cols.accounts.findOne({ id: member.accountId })).toBeNull();
+    expect(await cols.profiles.findAll({ accountId: member.accountId })).toHaveLength(0);
+    expect(await cols.cases.findAll({ accountId: member.accountId })).toHaveLength(0);
+    expect(await cols.intakeDrafts.findAll({ accountId: member.accountId })).toHaveLength(0);
+    expect(await cols.photos.findAll({ profileId: s1.profileId })).toHaveLength(0);
+    expect(await cols.privacyRequests.findAll({ accountId: member.accountId })).toHaveLength(0);
+    expect(await cols.dataExports.findAll({ id: exp.exportId! })).toHaveLength(0);
   });
 });

@@ -1,5 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
+import {
+  clearSessionCookie,
+  getMemberCookieName,
+} from "@/auth/cookies";
 import { applyHeaders, handleApiError, NO_STORE_HEADERS } from "@/auth/http";
 import { buildAnonymousPrincipal, requireMemberPrincipal } from "@/auth/principals";
 import {
@@ -7,6 +11,7 @@ import {
   confirmEmailVerificationToken,
   createMemberPrivacyRequest,
   deleteIntakeDraft,
+  deleteOwnAccountCompletely,
   downloadMemberDataExport,
   getLatestIntakeDraft,
   getMemberDashboard,
@@ -463,6 +468,24 @@ accountRouter.patch("/api/account/settings", async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     return handleApiError(res, err, "Unable to update account settings");
+  }
+});
+
+const deleteAccountSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  confirmationText: z.string().min(1).max(20),
+});
+
+accountRouter.delete("/api/account/settings", async (req, res) => {
+  try {
+    const { principal } = await requireMemberPrincipal(req, { checkCsrf: true });
+    const body = deleteAccountSchema.parse(req.body);
+    const result = await deleteOwnAccountCompletely(principal, body);
+    applyHeaders(res, NO_STORE_HEADERS);
+    clearSessionCookie(res, getMemberCookieName(), "lax");
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleApiError(res, err, "Unable to delete account");
   }
 });
 
