@@ -460,9 +460,24 @@ function subscribeCookieChoice(cb: () => void): () => void {
 
 function getCookieDismissedSnapshot(): boolean {
   try {
-    return Boolean(window.localStorage.getItem("lp24_cookie_choice"));
+    if (window.localStorage.getItem("lp24_cookie_choice")) return true;
+    return document.cookie.split(";").some((c) => c.trim().startsWith("lp24_cookie_choice="));
   } catch {
     return true;
+  }
+}
+
+function persistCookieChoice(record: string): void {
+  try {
+    window.localStorage.setItem("lp24_cookie_choice", record);
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `lp24_cookie_choice=${encodeURIComponent(record)}; Max-Age=31536000; Path=/; SameSite=Lax${secure}`;
+  } catch {
+    // Ignore cookie errors
   }
 }
 
@@ -473,19 +488,33 @@ export function CookieConsentBanner() {
     () => true,
   );
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
+  const [sessionHidden, setSessionHidden] = useState(false);
 
-  if (dismissed) return null;
+  // Record first impression so the banner shows only once per browser even if user navigates away
+  useEffect(() => {
+    if (dismissed) return;
+    const markSeen = () => {
+      if (!getCookieDismissedSnapshot()) {
+        persistCookieChoice(`essential_only:analytics=false:${Date.now()}`);
+      }
+    };
+    window.addEventListener("pagehide", markSeen);
+    const timer = window.setTimeout(markSeen, 4000);
+    return () => {
+      window.removeEventListener("pagehide", markSeen);
+      window.clearTimeout(timer);
+    };
+  }, [dismissed]);
+
+  if (dismissed || sessionHidden) return null;
 
   const choose = (choice: "essential_only" | "accept_all") => {
     const record =
       choice === "accept_all"
         ? `accept_all:analytics=${analyticsEnabled}:${Date.now()}`
         : `essential_only:analytics=false:${Date.now()}`;
-    try {
-      window.localStorage.setItem("lp24_cookie_choice", record);
-    } catch {
-      // Ignore
-    }
+    persistCookieChoice(record);
+    setSessionHidden(true);
     window.dispatchEvent(new Event("lp24-cookie-change"));
   };
 
@@ -494,7 +523,17 @@ export function CookieConsentBanner() {
       aria-label="Cookie preference banner"
       className="fixed inset-x-3 bottom-3 z-30 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--ink-secondary)] shadow-[var(--shadow-elevated)] sm:right-auto sm:max-w-md"
     >
-      <p className="font-semibold text-[var(--ink-primary)]">Cookies &amp; Privacy</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="font-semibold text-[var(--ink-primary)]">Cookies &amp; Privacy</p>
+        <button
+          type="button"
+          onClick={() => choose("essential_only")}
+          aria-label="Close cookie banner"
+          className="rounded-md p-0.5 text-[var(--ink-muted)] hover:bg-[var(--bg-surface-subtle)] hover:text-[var(--ink-primary)]"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
       <p className="mt-1">
         Lifepartner24.com uses strictly necessary cookies for login sessions and security. No
         third-party advertising trackers are used.
