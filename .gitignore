@@ -1,6 +1,9 @@
 # Dependencies & Build
 node_modules/
+backend/node_modules/
+frontend/node_modules/
 .next/
+frontend/.next/
 out/
 build/
 dist/
@@ -9,24 +12,28 @@ coverage/
 # Environment & Secrets (NEVER commit real secrets)
 .env
 .env.*
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
 !.env.example
+!backend/.env.example
+!frontend/.env.example
 *.pem
 *.key
 secrets/
 
-# Local SQLite DB, Uploads & Backups (NEVER commit PII)
-data/
-*.db
-*.sqlite
-*.sqlite3
-*.sqlite-wal
-*.sqlite-shm
+# Encrypted Backups & Runtime Files (NEVER commit PII)
+backups/
+backend/backups/
 *.lp24bak
 
 # Logs & OS
 logs/
+backend/logs/
 *.log
 .DS_Store
 Thumbs.db
 tsconfig.tsbuildinfo
 next-env.d.ts
+frontend/next-env.d.ts

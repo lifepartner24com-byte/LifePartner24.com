@@ -1,0 +1,487 @@
+import { Router, type NextFunction, type Request, type Response } from "express";
+import { parseSessionCookie } from "@/auth/cookies";
+import { applyHeaders, handleApiError, NO_STORE_HEADERS } from "@/auth/http";
+import {
+  buildAnonymousPrincipal,
+  requireMemberPrincipal,
+  requireStaffPrincipal,
+} from "@/auth/principals";
+import { ADMIN_EMAIL } from "@/config/admin";
+import { getEnv } from "@/config/env";
+import {
+  adminListAuditLogs,
+  findAndRankMatches,
+  getAdminDashboardMetrics,
+  getAdminOverview,
+  getLatestIntakeDraft,
+  getMemberDashboard,
+  getMemberProfileDetail,
+  getOwnAccountSummary,
+  getPublicFeaturedProfiles,
+  getPublicNavVisibility,
+  getPublicProfileDetail,
+  getPublishedContentPage,
+  getStaffCaseWorkspace,
+  getStaffQueueOverview,
+  listAdminUsersAndProfiles,
+  listMemberNotifications,
+  listMemberPrivacyRequests,
+  listMemberSuggestions,
+  listModerationAndFlagsQueue,
+  listOwnSessions,
+  listPublishedFaqs,
+  listPublishedSuccessStories,
+  listPublicPlans,
+  listStaffContactMessages,
+  listStaffEnquiries,
+  listStaffIntroductionsQueue,
+  listStaffLedgerEntries,
+  listStaffMeetingsQueue,
+  lookupMemberSession,
+  lookupStaffSession,
+  type StaffQueueTab,
+} from "@/dal";
+import { deriveCsrfToken } from "@/security/csrf";
+import { timingSafeEqualStrings } from "@/services/crypto";
+
+export const internalSsrRouter = Router();
+
+function requireInternalProxySecret(req: Request, res: Response, next: NextFunction) {
+  const env = getEnv();
+  const expected = env.INTERNAL_PROXY_SECRET?.trim();
+  if (expected) {
+    const provided = req.headers["x-lp-proxy-secret"];
+    const providedStr = Array.isArray(provided) ? provided[0] : provided;
+    if (!providedStr || !timingSafeEqualStrings(providedStr, expected)) {
+      return res.status(401).json({ error: "Invalid internal proxy secret" });
+    }
+  }
+  return next();
+}
+
+internalSsrRouter.use("/api/internal/ssr", requireInternalProxySecret);
+
+internalSsrRouter.get("/api/internal/ssr/shell", async (req, res) => {
+  try {
+    const anon = buildAnonymousPrincipal(req);
+    const memberToken = parseSessionCookie(req, "member");
+    const staffToken = parseSessionCookie(req, "staff");
+
+    const [navVisibility, memberSession, adminSession] = await Promise.all([
+      getPublicNavVisibility(anon),
+      memberToken ? lookupMemberSession(anon, memberToken) : Promise.resolve(null),
+      staffToken ? lookupStaffSession(anon, staffToken) : Promise.resolve(null),
+    ]);
+
+    const csrfToken = adminSession
+      ? deriveCsrfToken(adminSession.csrfSecret, adminSession.principal.sessionId)
+      : memberSession
+        ? deriveCsrfToken(memberSession.csrfSecret, memberSession.principal.sessionId)
+        : null;
+
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      navVisibility,
+      isMemberSignedIn: Boolean(memberSession),
+      isAdminSignedIn: Boolean(adminSession),
+      csrfToken,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load shell context");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/public/home", async (req, res) => {
+  try {
+    const anon = buildAnonymousPrincipal(req);
+    const [featuredProfiles, stories] = await Promise.all([
+      getPublicFeaturedProfiles(anon, { limit: 8 }),
+      listPublishedSuccessStories(anon, "en"),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ featuredProfiles, stories });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load home data");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/public/page/:slug", async (req, res) => {
+  try {
+    const anon = buildAnonymousPrincipal(req);
+    const locale = req.query.locale ? String(req.query.locale) : "en";
+    const page = await getPublishedContentPage(anon, req.params.slug, locale);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ page });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load content page");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/public/plans", async (req, res) => {
+  try {
+    const anon = buildAnonymousPrincipal(req);
+    const plans = await listPublicPlans(anon);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ plans });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load plans");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/public/faqs", async (req, res) => {
+  try {
+    const anon = buildAnonymousPrincipal(req);
+    const locale = req.query.locale ? String(req.query.locale) : "en";
+    const faqs = await listPublishedFaqs(anon, locale);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ faqs });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load FAQs");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/public/stories", async (req, res) => {
+  try {
+    const anon = buildAnonymousPrincipal(req);
+    const locale = req.query.locale ? String(req.query.locale) : "en";
+    const stories = await listPublishedSuccessStories(anon, locale);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ stories });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load success stories");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/public/profiles/:id", async (req, res) => {
+  try {
+    const anon = buildAnonymousPrincipal(req);
+    const profile = await getPublicProfileDetail(anon, req.params.id);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ profile });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load public profile");
+  }
+});
+
+// Member SSR endpoints
+internalSsrRouter.get("/api/internal/ssr/account/overview", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
+    const [dashboard, summary] = await Promise.all([
+      getMemberDashboard(principal),
+      getOwnAccountSummary(principal),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
+      dashboard,
+      summary,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load member overview");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/account/notifications", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
+    const [dashboard, items] = await Promise.all([
+      getMemberDashboard(principal),
+      listMemberNotifications(principal),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
+      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      notifications: items,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load notifications");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/account/privacy", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
+    const [dashboard, requests] = await Promise.all([
+      getMemberDashboard(principal),
+      listMemberPrivacyRequests(principal),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
+      dashboard,
+      requests,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load privacy page");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/account/draft", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
+    const [dashboard, draft] = await Promise.all([
+      getMemberDashboard(principal),
+      getLatestIntakeDraft(principal),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
+      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      draft,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load intake draft");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/account/profiles/:id/biodata", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
+    const [dashboard, detail] = await Promise.all([
+      getMemberDashboard(principal),
+      getMemberProfileDetail(principal, req.params.id),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
+      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      detail,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load profile biodata");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/account/sessions", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
+    const [dashboard, sessions] = await Promise.all([
+      getMemberDashboard(principal),
+      listOwnSessions(principal),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
+      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      sessions,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load sessions");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/account/settings", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
+    const [dashboard, summary] = await Promise.all([
+      getMemberDashboard(principal),
+      getOwnAccountSummary(principal),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
+      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      summary,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load settings");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/account/suggestions", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
+    const dashboard = await getMemberDashboard(principal);
+    const requestedCaseId = req.query.caseId ? String(req.query.caseId) : null;
+    const casesWithIds = dashboard.profiles.filter((p) => p.caseId);
+    const activeCaseId =
+      (requestedCaseId && casesWithIds.find((c) => c.caseId === requestedCaseId)?.caseId) ||
+      casesWithIds[0]?.caseId ||
+      null;
+    const suggestions = activeCaseId
+      ? await listMemberSuggestions(principal, activeCaseId)
+      : [];
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
+      dashboard,
+      activeCaseId,
+      suggestions,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load suggestions");
+  }
+});
+
+// Admin SSR endpoints
+function staffShellPayload(
+  principal: { displayName: string; sessionId: string },
+  csrfSecret: Buffer,
+) {
+  return {
+    csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
+    adminName: principal.displayName,
+    adminEmail: ADMIN_EMAIL,
+  };
+}
+
+internalSsrRouter.get("/api/internal/ssr/admin/overview", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const metrics = await getAdminDashboardMetrics(principal);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data: metrics });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load admin overview");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/cases/:id", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const data = await getStaffCaseWorkspace(principal, req.params.id);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load case workspace");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/enquiries", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const [enquiries, messages] = await Promise.all([
+      listStaffEnquiries(principal),
+      listStaffContactMessages(principal),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      ...staffShellPayload(principal, csrfSecret),
+      data: { enquiries, messages },
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load enquiries");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/introductions", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const data = await listStaffIntroductionsQueue(principal);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load introductions");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/ledger", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const data = await listStaffLedgerEntries(principal);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load ledger");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/matching/:caseId", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const data = await findAndRankMatches(principal, req.params.caseId);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load matches");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/meetings", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const data = await listStaffMeetingsQueue(principal);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load meetings");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/queue", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const rawTab = String(req.query.tab ?? "new");
+    const tab = (
+      ["new", "callbacks", "my_cases", "stage2_review"].includes(rawTab) ? rawTab : "new"
+    ) as StaffQueueTab;
+    const data = await getStaffQueueOverview(principal, { tab });
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load queue");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/reports", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const [metrics, auditLogs, overview] = await Promise.all([
+      getAdminDashboardMetrics(principal),
+      adminListAuditLogs(principal),
+      getAdminOverview(principal),
+    ]);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      ...staffShellPayload(principal, csrfSecret),
+      data: { overview, metrics, auditLogs },
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load reports");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/review", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const data = await listModerationAndFlagsQueue(principal);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load review queue");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/settings", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const data = await getAdminOverview(principal);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load admin settings");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/users", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const rawApproval = String(req.query.approval ?? "all");
+    const approvalFilter = (
+      ["all", "pending", "approved", "rejected", "no_profile"].includes(rawApproval)
+        ? rawApproval
+        : "all"
+    ) as "all" | "pending" | "approved" | "rejected" | "no_profile";
+    const data = await listAdminUsersAndProfiles(principal, {
+      approvalFilter,
+      page: 1,
+      pageSize: 15,
+    });
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load users");
+  }
+});
