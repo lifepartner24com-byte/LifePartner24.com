@@ -69,8 +69,9 @@ export function MemberRegisterClient() {
           src="/images/register-editorial.jpg"
           alt="Warm family consultation at our Vidya Nagar matrimony desk"
           fill
-          unoptimized
-          sizes="420px"
+          priority
+          quality={85}
+          sizes="(min-width: 1024px) 460px, 100vw"
           className="object-cover object-center"
         />
         <div

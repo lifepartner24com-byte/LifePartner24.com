@@ -47,8 +47,9 @@ export function MemberLoginClient({ nextUrl = "/account" }: { nextUrl?: string }
           src="/images/login-editorial.jpg"
           alt="Indian couple in traditional ivory wedding attire walking along a heritage veranda"
           fill
-          unoptimized
-          sizes="380px"
+          priority
+          quality={85}
+          sizes="(min-width: 1024px) 420px, 100vw"
           className="object-cover object-top"
         />
         <div

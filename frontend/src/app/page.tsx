@@ -94,29 +94,38 @@ export default async function HomePage() {
           priority
           unoptimized
           sizes="100vw"
-          className="object-cover object-center"
+          className="object-cover object-[72%_20%] sm:object-[68%_center] lg:object-center"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#19181f]/82 via-[#19181f]/50 to-[#19181f]/15"
+          className="absolute inset-0 bg-gradient-to-t from-[#19181f]/90 via-[#19181f]/45 to-[#19181f]/20 lg:bg-gradient-to-r lg:from-[#19181f]/82 lg:via-[#19181f]/50 lg:to-[#19181f]/15"
         />
 
-        <div className="lp-container relative z-10 flex min-h-[100dvh] items-center pt-24 pb-16">
+        <div className="lp-container relative z-10 flex min-h-[100dvh] items-end pt-28 pb-12 lg:items-center lg:pt-24 lg:pb-16">
           <div className="max-w-xl">
-            <h1 className="!text-white drop-shadow-sm">
-              Find Your Life Partner With Confidence &amp; Dignity
+            <h1 className="!text-[clamp(2.5rem,5.5vw,4.25rem)] leading-[1.02] font-semibold tracking-tight !text-white drop-shadow-sm">
+              <BrandWordmark />
             </h1>
 
-            <p className="mt-5 max-w-lg text-base leading-relaxed text-white/90 sm:text-lg">
-              Private, verification-first matrimony for{" "}
-              <span className="font-semibold text-[#f3edd6]">
-                Hindu &amp; Christian Families
-              </span>{" "}
-              — guided personally by our Vidya Nagar advisors from registration to family
-              introduction.
+            <div className="mt-2.5 flex items-center gap-3">
+              <span className="h-px w-8 bg-[#ded1a3]/80" aria-hidden="true" />
+              <span className="font-sans text-xs font-semibold tracking-[0.28em] text-[#ded1a3] uppercase sm:text-sm">
+                Matrimony
+              </span>
+            </div>
+
+            <p className="mt-6 max-w-lg font-display text-2xl leading-[1.2] text-[#f3edd6] sm:text-3xl">
+              Find Your Life Partner With Confidence &amp; Dignity
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <p className="mt-3.5 max-w-md text-sm leading-relaxed text-white/85 sm:text-base">
+              Dedicated to{" "}
+              <span className="font-semibold text-white">Hindu &amp; Christian Families</span> —
+              private, verification-first matchmaking guided personally by our Vidya Nagar advisors
+              from registration to mutual-consent family introductions.
+            </p>
+
+            <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link href={ctaHref} className="lp-btn lp-btn-primary">
                 <span>{isMemberSignedIn ? "Go to My Dashboard" : "Begin Your Journey"}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -445,8 +454,8 @@ export default async function HomePage() {
               alt="Couple celebrating beneath floral wedding mandap"
               width={1024}
               height={534}
-              unoptimized
-              sizes="600px"
+              quality={85}
+              sizes="(min-width: 1024px) 640px, 100vw"
               className="h-auto w-full rounded-xl object-contain"
             />
           </div>
