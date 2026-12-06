@@ -8,18 +8,34 @@ import {
 
 export const accounts = sqliteTable("accounts", {
   id: text("id").primaryKey(),
+  fullName: text("full_name").notNull().default(""),
   phoneHash: blob("phone_hash", { mode: "buffer" }).notNull().unique(),
   phoneEnc: blob("phone_enc", { mode: "buffer" }).notNull(),
   phoneLast4: text("phone_last4").notNull(),
   emailHash: blob("email_hash", { mode: "buffer" }),
   emailEnc: blob("email_enc", { mode: "buffer" }),
   emailVerifiedAt: integer("email_verified_at"),
+  passwordHash: text("password_hash"),
+  failedLogins: integer("failed_logins").notNull().default(0),
+  lockedUntil: integer("locked_until"),
+  termsAcceptedAt: integer("terms_accepted_at"),
   preferredLanguage: text("preferred_language").notNull().default("en"),
   status: text("status").notNull().default("active"),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
   lastLoginAt: integer("last_login_at"),
   deletedAt: integer("deleted_at"),
+});
+
+export const passwordResetTokens = sqliteTable("password_reset_tokens", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => accounts.id, { onDelete: "cascade" }),
+  tokenHash: blob("token_hash", { mode: "buffer" }).notNull().unique(),
+  expiresAt: integer("expires_at").notNull(),
+  consumedAt: integer("consumed_at"),
+  createdAt: integer("created_at").notNull(),
 });
 
 export const memberSessions = sqliteTable("member_sessions", {
@@ -39,16 +55,6 @@ export const memberSessions = sqliteTable("member_sessions", {
   revokedReason: text("revoked_reason"),
 });
 
-export const otpChallenges = sqliteTable("otp_challenges", {
-  id: text("id").primaryKey(),
-  phoneHash: blob("phone_hash", { mode: "buffer" }).notNull(),
-  codeHash: blob("code_hash", { mode: "buffer" }).notNull(),
-  attempts: integer("attempts").notNull().default(0),
-  expiresAt: integer("expires_at").notNull(),
-  consumedAt: integer("consumed_at"),
-  createdAt: integer("created_at").notNull(),
-  ipHash: blob("ip_hash", { mode: "buffer" }).notNull(),
-});
 
 export const rateLimitCounters = sqliteTable(
   "rate_limit_counters",
@@ -130,13 +136,6 @@ export const staffRecoveryCodes = sqliteTable("staff_recovery_codes", {
   createdAt: integer("created_at").notNull(),
 });
 
-export const staffSetupTokens = sqliteTable("staff_setup_tokens", {
-  id: text("id").primaryKey(),
-  tokenHash: blob("token_hash", { mode: "buffer" }).notNull().unique(),
-  expiresAt: integer("expires_at").notNull(),
-  usedAt: integer("used_at"),
-  createdAt: integer("created_at").notNull(),
-});
 
 export const profiles = sqliteTable("profiles", {
   id: text("id").primaryKey(),
@@ -170,6 +169,7 @@ export const profiles = sqliteTable("profiles", {
   subjectCannotConsent: integer("subject_cannot_consent").notNull().default(0),
   dupKeyHash: blob("dup_key_hash", { mode: "buffer" }).notNull(),
   isMatchable: integer("is_matchable").notNull().default(0),
+  showcasePublic: integer("showcase_public").notNull().default(0),
   activatedAt: integer("activated_at"),
   pausedAt: integer("paused_at"),
   currentCaseId: text("current_case_id"),

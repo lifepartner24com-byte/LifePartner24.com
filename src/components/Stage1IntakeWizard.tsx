@@ -156,20 +156,20 @@ export function Stage1IntakeWizard({
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
+      <div className="lp-card p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent-gold-text)]">
+            <p className="lp-eyebrow">
               Stage 1 Registration · Step {step} of 3
             </p>
-            <h1 className="mt-1 font-display text-3xl font-semibold">
+            <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
               Submit Profile Request
             </h1>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ink-muted)]">
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 text-xs text-[#69686A]">
+            <Save className="h-3.5 w-3.5 text-[#C6B16D]" aria-hidden="true" />
             {saveState === "saving"
-              ? "Saving encrypted draft..."
+              ? "Saving draft..."
               : saveState === "saved"
                 ? "Draft saved"
                 : "Auto-saves while typing"}
@@ -180,10 +180,10 @@ export function Stage1IntakeWizard({
           {["1. Identity Basics", "2. Community & Location", "3. Declarations"].map((lbl, idx) => (
             <li
               key={lbl}
-              className={`rounded-xl border px-3 py-2 text-center font-semibold ${
+              className={`rounded-lg border px-3 py-2 text-center font-medium ${
                 step === idx + 1
-                  ? "border-[var(--accent-gold)] bg-[var(--accent-gold-soft)] text-[var(--ink-primary)]"
-                  : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-muted)]"
+                  ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
+                  : "border-[#E6E1D3] bg-[#F7F6ED] text-[#69686A]"
               }`}
             >
               {lbl}
@@ -193,22 +193,16 @@ export function Stage1IntakeWizard({
       </div>
 
       {error ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-[var(--status-danger)]/40 bg-red-500/10 p-4 text-sm text-[var(--status-danger)]"
-        >
+        <div role="alert" className="lp-alert-error">
           {error}
         </div>
       ) : null}
 
-      <form
-        onSubmit={(e) => void handleSubmit(e)}
-        className="space-y-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)] sm:p-8"
-      >
+      <form onSubmit={(e) => void handleSubmit(e)} className="lp-card space-y-5 p-6 sm:p-8">
         {step === 1 ? (
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 Submitting profile for *
                 <select
                   value={form.relationship}
@@ -218,7 +212,7 @@ export function Stage1IntakeWizard({
                       relationship: e.target.value as Stage1DraftPayload["relationship"],
                     })
                   }
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 >
                   <option value="self">Myself</option>
                   <option value="son">Son</option>
@@ -230,14 +224,14 @@ export function Stage1IntakeWizard({
                 </select>
               </label>
 
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 Gender *
                 <select
                   value={form.gender}
                   onChange={(e) =>
                     setForm({ ...form, gender: e.target.value as "male" | "female" })
                   }
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 >
                   <option value="female">Bride (Female, min age 18)</option>
                   <option value="male">Groom (Male, min age 21)</option>
@@ -246,7 +240,7 @@ export function Stage1IntakeWizard({
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 Bride / Groom Full Name *
                 <input
                   type="text"
@@ -255,11 +249,11 @@ export function Stage1IntakeWizard({
                   maxLength={120}
                   value={form.subjectName}
                   onChange={(e) => setForm({ ...form, subjectName: e.target.value })}
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 />
               </label>
 
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 Date of Birth *
                 <input
                   type="date"
@@ -267,15 +261,15 @@ export function Stage1IntakeWizard({
                   value={form.dobIso}
                   aria-describedby="dob-age-hint"
                   onChange={(e) => setForm({ ...form, dobIso: e.target.value })}
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 />
-                <span id="dob-age-hint" className="mt-1 block text-xs text-[var(--ink-muted)]">
+                <span id="dob-age-hint" className="mt-1 block text-xs text-[#69686A]">
                   Minimum self-declared age: {form.gender === "female" ? "18" : "21"} years.
                 </span>
               </label>
             </div>
 
-            <label className="block text-sm font-medium">
+            <label className="lp-label block">
               Marital Status *
               <select
                 value={form.maritalStatus}
@@ -285,7 +279,7 @@ export function Stage1IntakeWizard({
                     maritalStatus: e.target.value as Stage1DraftPayload["maritalStatus"],
                   })
                 }
-                className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                className="lp-input mt-1.5"
               >
                 <option value="never_married">Never Married</option>
                 <option value="divorced">Divorced</option>
@@ -295,7 +289,7 @@ export function Stage1IntakeWizard({
               </select>
             </label>
 
-            <p className="text-xs text-[var(--ink-muted)]">{BRAND_CONTACT.selfDeclaredAgeNotice}</p>
+            <p className="text-xs text-[#69686A]">{BRAND_CONTACT.selfDeclaredAgeNotice}</p>
 
             <div className="flex justify-end pt-2">
               <button
@@ -324,7 +318,7 @@ export function Stage1IntakeWizard({
                   setError(null);
                   setStep(2);
                 }}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[var(--ink-primary)] px-5 py-2 text-sm font-semibold text-[var(--bg-surface)]"
+                className="lp-btn-primary px-6 py-2.5 text-sm"
               >
                 <span>Next Step</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -336,7 +330,7 @@ export function Stage1IntakeWizard({
         {step === 2 ? (
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 Religion *
                 <select
                   value={form.religionId}
@@ -348,7 +342,7 @@ export function Stage1IntakeWizard({
                       denominationId: "",
                     })
                   }
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 >
                   {religions.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -359,12 +353,14 @@ export function Stage1IntakeWizard({
               </label>
 
               {castes.length > 0 ? (
-                <label className="block text-sm font-medium">
-                  Caste
+                <label className="lp-label block">
+                  Caste (Hindu)
                   <select
                     value={form.casteId}
-                    onChange={(e) => setForm({ ...form, casteId: e.target.value })}
-                    className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                    onChange={(e) =>
+                      setForm({ ...form, casteId: e.target.value, denominationId: "" })
+                    }
+                    className="lp-input mt-1.5"
                   >
                     <option value="">Select Hindu caste</option>
                     {castes.map((c) => (
@@ -374,17 +370,22 @@ export function Stage1IntakeWizard({
                     ))}
                   </select>
                 </label>
-              ) : null}
-
-              {denominations.length > 0 ? (
-                <label className="block text-sm font-medium">
-                  Denomination
+              ) : (
+                <label className="lp-label block">
+                  Caste / Christian Denomination
                   <select
                     value={form.denominationId}
-                    onChange={(e) => setForm({ ...form, denominationId: e.target.value })}
-                    className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                    disabled={denominations.length === 0}
+                    onChange={(e) =>
+                      setForm({ ...form, denominationId: e.target.value, casteId: "" })
+                    }
+                    className="lp-input mt-1.5"
                   >
-                    <option value="">Select Christian denomination</option>
+                    <option value="">
+                      {denominations.length > 0
+                        ? "Select Christian denomination"
+                        : "Select religion first"}
+                    </option>
                     {denominations.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.labelEn}
@@ -392,27 +393,34 @@ export function Stage1IntakeWizard({
                     ))}
                   </select>
                 </label>
-              ) : null}
+              )}
             </div>
 
-            <label className="block text-sm font-medium">
-              Other / Specific Community Details (optional)
+            <label className="lp-label block">
+              {form.casteId === "caste_other_hindu" || form.denominationId === "den_other_chr"
+                ? "Specify Caste / Denomination Details"
+                : "Other / Specific Community Details (optional)"}
               <input
                 type="text"
                 maxLength={120}
                 value={form.communityOther}
                 onChange={(e) => setForm({ ...form, communityOther: e.target.value })}
-                className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                placeholder={
+                  form.religionId === "rel_christian"
+                    ? "Sub-denomination, church or parish (optional)"
+                    : "Sub-caste, sect or gotra (optional)"
+                }
+                className="lp-input mt-1.5"
               />
             </label>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 State *
                 <select
                   value={form.stateId}
                   onChange={(e) => setForm({ ...form, stateId: e.target.value, cityId: "" })}
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 >
                   {states.map((st) => (
                     <option key={st.id} value={st.id}>
@@ -422,12 +430,12 @@ export function Stage1IntakeWizard({
                 </select>
               </label>
 
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 City
                 <select
                   value={form.cityId}
                   onChange={(e) => setForm({ ...form, cityId: e.target.value })}
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 >
                   <option value="">Select city</option>
                   {cities.map((c) => (
@@ -440,7 +448,7 @@ export function Stage1IntakeWizard({
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 Education Summary
                 <input
                   type="text"
@@ -448,10 +456,10 @@ export function Stage1IntakeWizard({
                   value={form.educationSummary}
                   onChange={(e) => setForm({ ...form, educationSummary: e.target.value })}
                   placeholder="e.g., B.Tech Computer Science"
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 />
               </label>
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 Occupation Summary
                 <input
                   type="text"
@@ -459,30 +467,30 @@ export function Stage1IntakeWizard({
                   value={form.occupationSummary}
                   onChange={(e) => setForm({ ...form, occupationSummary: e.target.value })}
                   placeholder="e.g., Software Engineer in Hyderabad"
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 />
               </label>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 Preferred Call Window
                 <input
                   type="text"
                   maxLength={120}
                   value={form.preferredCallWindow}
                   onChange={(e) => setForm({ ...form, preferredCallWindow: e.target.value })}
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 />
               </label>
-              <label className="block text-sm font-medium">
+              <label className="lp-label block">
                 Preferred Call Language
                 <select
                   value={form.callLanguage}
                   onChange={(e) =>
                     setForm({ ...form, callLanguage: e.target.value as "en" | "te" | "hi" })
                   }
-                  className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+                  className="lp-input mt-1.5"
                 >
                   <option value="en">English</option>
                   <option value="te">Telugu</option>
@@ -495,7 +503,7 @@ export function Stage1IntakeWizard({
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm font-semibold"
+                className="lp-btn-quiet px-4 py-2 text-sm"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 <span>Back</span>
@@ -503,7 +511,7 @@ export function Stage1IntakeWizard({
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[var(--ink-primary)] px-5 py-2 text-sm font-semibold text-[var(--bg-surface)]"
+                className="lp-btn-primary px-6 py-2.5 text-sm"
               >
                 <span>Next Step</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -514,8 +522,17 @@ export function Stage1IntakeWizard({
 
         {step === 3 ? (
           <div className="space-y-4">
-            <p className="text-sm font-semibold text-[var(--ink-primary)]">
-              Required Declarations Before Desk Verification Call
+            <div className="rounded-xl border border-[#DED1A3] bg-[#F1EFE4] p-4 text-sm text-[#303039]">
+              <p className="font-semibold">How Verification &amp; Membership Fees Work</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#69686A]">
+                Lifepartner24 does not collect online payments on this website. After you submit
+                these details, our verification desk calls you to confirm your profile and shares
+                official fee details during that first verification call.
+              </p>
+            </div>
+
+            <p className="text-sm font-semibold text-[#303039]">
+              Required Declarations Before Verification Call
             </p>
 
             {[
@@ -532,15 +549,15 @@ export function Stage1IntakeWizard({
               {
                 key: "privacyNotice" as const,
                 label:
-                  "I have read the draft Privacy Notice and agree to registration-desk verification.",
+                  "I have read the Privacy Notice and consent to phone verification before profile activation.",
               },
               {
                 key: "offsitePaymentUnderstood" as const,
                 label:
-                  "I understand Lifepartner24 never accepts online payments on this website; fee instructions are given only on a verified desk call.",
+                  "I understand payment details are shared exclusively during the first verification call and never through this website.",
               },
             ].map((item) => (
-              <label key={item.key} className="flex items-start gap-2.5 text-sm">
+              <label key={item.key} className="flex items-start gap-2.5 text-sm text-[#303039]">
                 <input
                   type="checkbox"
                   checked={form.declarationsAccepted[item.key]}
@@ -553,18 +570,18 @@ export function Stage1IntakeWizard({
                       },
                     })
                   }
-                  className="mt-1 h-4 w-4 rounded"
+                  className="mt-1 h-4 w-4 rounded accent-[#ED3982]"
                 />
                 <span>{item.label}</span>
               </label>
             ))}
 
-            <label className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs text-[var(--ink-secondary)]">
+            <label className="flex items-start gap-2.5 rounded-xl border border-[#E6E1D3] bg-[#F7F6ED] p-3 text-xs text-[#69686A]">
               <input
                 type="checkbox"
                 checked={form.subjectCannotConsent}
                 onChange={(e) => setForm({ ...form, subjectCannotConsent: e.target.checked })}
-                className="mt-0.5 h-4 w-4 rounded"
+                className="mt-0.5 h-4 w-4 rounded accent-[#ED3982]"
               />
               <span>
                 The subject cannot personally speak or give consent (flags case for legal/guardianship
@@ -576,7 +593,7 @@ export function Stage1IntakeWizard({
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-sm font-semibold"
+                className="lp-btn-quiet px-4 py-2 text-sm"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 <span>Back</span>
@@ -584,7 +601,7 @@ export function Stage1IntakeWizard({
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--ink-primary)] px-6 py-2.5 text-sm font-semibold text-[var(--bg-surface)] disabled:opacity-50"
+                className="lp-btn-primary px-6 py-2.5 text-sm"
               >
                 <BusyButtonContent busy={busy} idleLabel="Submit Request" busyLabel="Submitting..." />
               </button>

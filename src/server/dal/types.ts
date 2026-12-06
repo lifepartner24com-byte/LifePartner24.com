@@ -1,4 +1,4 @@
-export type RoleKey = "registration_desk" | "matchmaker" | "accounts" | "admin";
+export type RoleKey = "admin";
 
 export type MemberPrincipal = {
   kind: "member";

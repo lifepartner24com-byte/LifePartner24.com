@@ -21,13 +21,11 @@ import {
   verifyAuditChain,
   verifyLedgerReceiptDal,
   type MemberPrincipal,
-  type RoleKey,
-  type StaffPrincipal,
 } from "@/server/dal";
-import { accounts, photos, plans, staffUsers } from "@/server/db/schema";
+import { accounts, photos, plans } from "@/server/db/schema";
 import { scanHtmlForOffsitePaymentViolations } from "@/server/security/offsitePaymentGuard";
 import { encryptField, generateId, hmacKeyedHash } from "@/server/services/crypto";
-import { createTestDbHarness, type TestDbHarness } from "../helpers/test-env";
+import { createTestDbHarness, seedSingleAdmin, type TestDbHarness } from "../helpers/test-env";
 
 let harness: TestDbHarness | null = null;
 
@@ -57,35 +55,8 @@ function createMember(db: TestDbHarness["conn"]["db"], phone: string): MemberPri
   };
 }
 
-function createStaff(db: TestDbHarness["conn"]["db"], roles: RoleKey[]): StaffPrincipal {
-  const staffId = generateId();
-  const now = Date.now();
-  db.insert(staffUsers)
-    .values({
-      id: staffId,
-      username: `st_${staffId}`,
-      displayName: `Staff ${roles[0]}`,
-      passwordHash: "hash",
-      mfaEnrolledAt: now,
-      status: "active",
-      createdAt: now,
-      updatedAt: now,
-    })
-    .run();
-  return {
-    kind: "staff",
-    staffId,
-    displayName: `Staff ${roles[0]}`,
-    roles,
-    sessionId: `ss_${staffId}`,
-    mfa: true,
-    accessJwtSub: `sub_${staffId}`,
-    requestId: generateId(),
-  };
-}
-
 describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility Verification", () => {
-  it("completes Stage 1 -> Verification -> 2P Ledger -> Stage 2 -> Active -> Match -> Mutual Share -> Meeting -> Closed(Matched) with intact hash-chained audit", () => {
+  it("completes Stage 1 -> Verification -> Single-Admin Ledger -> Stage 2 -> Active -> Match -> Mutual Share -> Meeting -> Closed(Matched) with intact hash-chained audit", () => {
     const h = createTestDbHarness();
     harness = h;
     const { db } = h.conn;
@@ -107,11 +78,7 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
       })
       .run();
 
-    const desk = createStaff(db, ["registration_desk"]);
-    const matchmaker = createStaff(db, ["matchmaker"]);
-    const acctRecorder = createStaff(db, ["accounts"]);
-    const acctVerifier = createStaff(db, ["accounts"]);
-    const admin = createStaff(db, ["admin"]);
+    const admin = seedSingleAdmin(db);
 
     const memberA = createMember(db, "+919800000001");
     const memberB = createMember(db, "+919800000002");
@@ -156,10 +123,10 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
       db,
     });
 
-    // 2. Helper to drive each case through Desk -> 2-Person Payment -> Stage2 -> Active
+    // 2. Helper to drive each case through Verification Call -> Ledger -> Stage2 -> Active
     const bringCaseActive = (member: MemberPrincipal, s1: typeof s1A, prefMin: number, prefMax: number) => {
-      selfAssignCase(desk, s1.caseId, { db, now });
-      transitionCaseState(desk, {
+      selfAssignCase(admin, s1.caseId, { db, now });
+      transitionCaseState(admin, {
         caseId: s1.caseId,
         transitionId: "T04",
         toState: "Called",
@@ -167,7 +134,7 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
         now,
         db,
       });
-      const callRes = logCallAttempt(desk, {
+      const callRes = logCallAttempt(admin, {
         caseId: s1.caseId,
         calledParty: "subject",
         calledDifferentNumber: false,
@@ -177,7 +144,7 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
         now,
         db,
       });
-      recordConsent(desk, {
+      recordConsent(admin, {
         profileId: s1.profileId,
         caseId: s1.caseId,
         consentType: "listing",
@@ -191,7 +158,7 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
         now,
         db,
       });
-      transitionCaseState(desk, {
+      transitionCaseState(admin, {
         caseId: s1.caseId,
         transitionId: "T07",
         toState: "ConsentVerified",
@@ -207,7 +174,7 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
         now,
         db,
       });
-      transitionCaseState(desk, {
+      transitionCaseState(admin, {
         caseId: s1.caseId,
         transitionId: "T11",
         toState: "PaymentPending",
@@ -218,7 +185,7 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
       });
 
       const rec = recordLedgerReceiptDal(
-        acctRecorder,
+        admin,
         {
           caseId: s1.caseId,
           planId,
@@ -229,9 +196,9 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
         },
         { db, now },
       );
-      verifyLedgerReceiptDal(acctVerifier, rec.id, { db, now });
+      verifyLedgerReceiptDal(admin, rec.id, { db, now });
 
-      transitionCaseState(desk, {
+      transitionCaseState(admin, {
         caseId: s1.caseId,
         transitionId: "T14",
         toState: "Approved",
@@ -239,7 +206,7 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
         now,
         db,
       });
-      transitionCaseState(desk, {
+      transitionCaseState(admin, {
         caseId: s1.caseId,
         transitionId: "T16",
         toState: "Stage2Open",
@@ -280,8 +247,7 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
         db,
       });
 
-      selfAssignCase(matchmaker, s1.caseId, { db, now });
-      transitionCaseState(matchmaker, {
+      transitionCaseState(admin, {
         caseId: s1.caseId,
         transitionId: "T18",
         toState: "UnderReview",
@@ -289,7 +255,7 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
         now,
         db,
       });
-      transitionCaseState(matchmaker, {
+      transitionCaseState(admin, {
         caseId: s1.caseId,
         transitionId: "T20",
         toState: "Active",
@@ -303,11 +269,11 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
     bringCaseActive(memberB, s1B, 22, 32);
 
     // 3. Match, Approve, Express Interest, Share Mutual Consents, Meet & Match Close
-    const candidates = findAndRankMatches(matchmaker, s1A.caseId, { now, db });
+    const candidates = findAndRankMatches(admin, s1A.caseId, { now, db });
     expect(candidates.some((c) => c.candidateProfileId === s1B.profileId)).toBe(true);
 
     const matchB = candidates.find((c) => c.candidateProfileId === s1B.profileId)!;
-    const sug = approveAndSendSuggestion(matchmaker, {
+    const sug = approveAndSendSuggestion(admin, {
       caseId: s1A.caseId,
       candidate: matchB,
       now,
@@ -404,27 +370,14 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
     expect(chain.count).toBeGreaterThan(10);
   });
 
-  it("enforces host-based routing isolation, private no-store headers, static a11y & zero payment artifacts across all routes", () => {
-    const deskOnWww = proxy(
-      new NextRequest("https://lifepartner24.com/desk/admin", {
+  it("enforces private no-store headers, static a11y & zero payment artifacts across public and member UI", () => {
+    const adminRes = proxy(
+      new NextRequest("https://lifepartner24.com/admin", {
         headers: { host: "lifepartner24.com" },
       }),
     );
-    expect(deskOnWww.status).toBe(404);
-
-    const apiDeskOnWww = proxy(
-      new NextRequest("https://lifepartner24.com/api/desk/queue", {
-        headers: { host: "lifepartner24.com" },
-      }),
-    );
-    expect(apiDeskOnWww.status).toBe(404);
-
-    const memberOnDesk = proxy(
-      new NextRequest("https://desk.lifepartner24.com/account", {
-        headers: { host: "desk.lifepartner24.com" },
-      }),
-    );
-    expect(memberOnDesk.status).toBe(404);
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.headers.get("Cache-Control")).toContain("no-store");
 
     const privateRes = proxy(
       new NextRequest("https://lifepartner24.com/account", {
@@ -456,7 +409,12 @@ describe("Phase 5 Full E2E Lifecycle, Security Regression & Static Accessibility
       expect(code, `External font CDN prohibited in ${file}`).not.toContain(
         "fonts.googleapis.com",
       );
-      if (!file.includes(`${path.sep}desk${path.sep}`) && !file.includes("Desk")) {
+      if (
+        !file.includes(`${path.sep}admin${path.sep}`) &&
+        !file.includes("Admin") &&
+        !file.includes(`${path.sep}desk${path.sep}`) &&
+        !file.includes("Desk")
+      ) {
         expect(scanHtmlForOffsitePaymentViolations(code), `Payment violation in ${file}`).toEqual(
           [],
         );

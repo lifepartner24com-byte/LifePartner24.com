@@ -7,19 +7,22 @@ import { listPublishedFaqs } from "@/server/dal";
 export const dynamic = "force-dynamic";
 
 export default async function FaqPage() {
-  const [{ navVisibility, isMemberSignedIn }, anon] = await Promise.all([
-    loadPublicShellContext(),
-    getSsrAnonymousPrincipal(),
-  ]);
+  const [{ navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken }, anon] =
+    await Promise.all([loadPublicShellContext(), getSsrAnonymousPrincipal()]);
   const faqs = listPublishedFaqs(anon, "en");
   if (faqs.length === 0) {
     notFound();
   }
 
   return (
-    <PublicShell navVisibility={navVisibility} isMemberSignedIn={isMemberSignedIn}>
+    <PublicShell
+      navVisibility={navVisibility}
+      isMemberSignedIn={isMemberSignedIn}
+      isAdminSignedIn={isAdminSignedIn}
+      csrfToken={csrfToken}
+    >
       <div className="mx-auto max-w-3xl space-y-6">
-        <header className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-card)]">
+        <header className="lp-card p-7">
           <h1 className="font-display text-3xl font-semibold">Frequently Asked Questions</h1>
         </header>
 

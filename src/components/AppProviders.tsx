@@ -42,14 +42,9 @@ function subscribeTheme(cb: () => void): () => void {
   };
 }
 
+// The premium design system is light-only (warm ivory); dark mode is retired.
 function getThemeSnapshot(): ThemeMode {
-  try {
-    const saved = window.localStorage.getItem("lp24_theme");
-    if (saved === "dark" || saved === "light") return saved;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  } catch {
-    return "light";
-  }
+  return "light";
 }
 
 function TopRouteProgressBar() {

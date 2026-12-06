@@ -5,7 +5,6 @@ import {
   approveAndSendSuggestion,
   ConflictError,
   findAndRankMatches,
-  ForbiddenError,
   listMemberSuggestions,
   logCallAttempt,
   markIntroductionDetailsShared,
@@ -16,15 +15,12 @@ import {
   selfAssignCase,
   submitStage1Case,
   type MemberPrincipal,
-  type RoleKey,
-  type StaffPrincipal,
 } from "@/server/dal";
 import {
   accounts,
   cases,
   partnerPreferences,
   profiles,
-  staffUsers,
 } from "@/server/db/schema";
 import { openEncryptedDatabase } from "@/server/db/client";
 import { runMigrations } from "@/server/db/migrate";
@@ -33,7 +29,7 @@ import {
   scanImageForQrCode,
 } from "@/server/security/offsitePaymentGuard";
 import { generateId } from "@/server/services/crypto";
-import { createTestDbHarness, type TestDbHarness } from "../helpers/test-env";
+import { createTestDbHarness, seedSingleAdmin, type TestDbHarness } from "../helpers/test-env";
 
 let harness: TestDbHarness | null = null;
 
@@ -41,33 +37,6 @@ afterEach(() => {
   harness?.cleanup();
   harness = null;
 });
-
-function makeStaff(db: TestDbHarness["conn"]["db"], roles: RoleKey[]): StaffPrincipal {
-  const id = generateId();
-  const now = Date.now();
-  db.insert(staffUsers)
-    .values({
-      id,
-      username: `st_${id}`,
-      displayName: `Staff ${roles[0]}`,
-      passwordHash: "hash",
-      mfaEnrolledAt: now,
-      status: "active",
-      createdAt: now,
-      updatedAt: now,
-    })
-    .run();
-  return {
-    kind: "staff",
-    staffId: id,
-    displayName: `Staff ${roles[0]}`,
-    roles,
-    sessionId: `ss_${id}`,
-    mfa: true,
-    accessJwtSub: `sub_${id}`,
-    requestId: generateId(),
-  };
-}
 
 function seedActiveCandidate(
   db: TestDbHarness["conn"]["db"],
@@ -169,8 +138,7 @@ describe("Matching Query Budget, Introductions Consent Gating & Offsite Payment 
     const db = instrumented.db;
 
     try {
-      const mm = makeStaff(db, ["matchmaker"]);
-      const desk = makeStaff(db, ["registration_desk"]);
+      const admin = seedSingleAdmin(db);
 
       const groom = seedActiveCandidate(db, {
         name: "Arjun Reddy",
@@ -194,19 +162,19 @@ describe("Matching Query Budget, Introductions Consent Gating & Offsite Payment 
       });
 
       db.update(cases)
-        .set({ assignedMatchmakerId: mm.staffId, assignedDeskId: desk.staffId })
+        .set({ assignedMatchmakerId: admin.staffId, assignedDeskId: admin.staffId })
         .where(eq(cases.id, groom.caseId))
         .run();
 
       queryCount = 0;
-      const ranked = findAndRankMatches(mm, groom.caseId, { db });
+      const ranked = findAndRankMatches(admin, groom.caseId, { db });
       // Strict query budget: <= 4 queries
       expect(queryCount).toBeLessThanOrEqual(4);
       expect(ranked.length).toBe(1);
       expect(ranked[0]!.candidateProfileId).toBe(bride.profileId);
 
-      // Staff approves suggestion (T22)
-      const { suggestionId } = approveAndSendSuggestion(mm, {
+      // Admin approves suggestion (T22)
+      const { suggestionId } = approveAndSendSuggestion(admin, {
         caseId: groom.caseId,
         candidate: ranked[0]!,
         db,
@@ -230,7 +198,7 @@ describe("Matching Query Budget, Introductions Consent Gating & Offsite Payment 
 
       // Direct DB trigger + DAL block sharing details before BOTH share_details consents exist
       expect(() =>
-        markIntroductionDetailsShared(desk, {
+        markIntroductionDetailsShared(admin, {
           introductionId: resp.introductionId!,
           aConsentId: "missing",
           bConsentId: "missing",
@@ -238,8 +206,8 @@ describe("Matching Query Budget, Introductions Consent Gating & Offsite Payment 
         }),
       ).toThrow(ConflictError);
 
-      // Desk calls both parties and records share_details consents
-      const callA = logCallAttempt(desk, {
+      // Admin calls both parties and records share_details consents
+      const callA = logCallAttempt(admin, {
         caseId: groom.caseId,
         calledParty: "subject",
         calledDifferentNumber: true,
@@ -248,7 +216,7 @@ describe("Matching Query Budget, Introductions Consent Gating & Offsite Payment 
         recordingConsent: "not_recorded",
         db,
       });
-      const consentA = recordConsent(desk, {
+      const consentA = recordConsent(admin, {
         profileId: groom.profileId,
         caseId: groom.caseId,
         consentType: "share_details",
@@ -263,26 +231,8 @@ describe("Matching Query Budget, Introductions Consent Gating & Offsite Payment 
         db,
       });
 
-      // Unassigned desk staff cannot record share_details consent on bride's case
-      expect(() =>
-        recordConsent(desk, {
-          profileId: bride.profileId,
-          caseId: bride.caseId,
-          consentType: "share_details",
-          scopeRef: resp.introductionId!,
-          status: "granted",
-          givenBy: "subject",
-          method: "phone_call",
-          callLogId: callA.callLogId,
-          calledDifferentNumber: true,
-          noticeVersion: "v1",
-          purposeCode: "introduction",
-          db,
-        }),
-      ).toThrow(ForbiddenError);
-
-      selfAssignCase(desk, bride.caseId, { db });
-      const callB = logCallAttempt(desk, {
+      selfAssignCase(admin, bride.caseId, { db });
+      const callB = logCallAttempt(admin, {
         caseId: bride.caseId,
         calledParty: "subject",
         calledDifferentNumber: true,
@@ -291,7 +241,7 @@ describe("Matching Query Budget, Introductions Consent Gating & Offsite Payment 
         recordingConsent: "not_recorded",
         db,
       });
-      const consentB = recordConsent(desk, {
+      const consentB = recordConsent(admin, {
         profileId: bride.profileId,
         caseId: bride.caseId,
         consentType: "share_details",
@@ -307,7 +257,7 @@ describe("Matching Query Budget, Introductions Consent Gating & Offsite Payment 
       });
 
       // BothConsented (T27 & T27b)
-      markIntroductionDetailsShared(desk, {
+      markIntroductionDetailsShared(admin, {
         introductionId: resp.introductionId!,
         aConsentId: consentA.id,
         bConsentId: consentB.id,
@@ -315,14 +265,14 @@ describe("Matching Query Budget, Introductions Consent Gating & Offsite Payment 
       });
 
       // Schedule meeting (T28) & close matched (T31)
-      const { meetingId } = scheduleMeeting(desk, {
+      const { meetingId } = scheduleMeeting(admin, {
         introductionId: resp.introductionId!,
         scheduledAt: Date.now() + 86_400_000,
         mode: "office",
         locationNote: "Vidya Nagar Office",
         db,
       });
-      const outcomeRes = recordMeetingOutcome(desk, {
+      const outcomeRes = recordMeetingOutcome(admin, {
         meetingId,
         aOutcome: "proceeding",
         bOutcome: "proceeding",

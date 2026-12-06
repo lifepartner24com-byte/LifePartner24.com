@@ -489,7 +489,10 @@ export function authorizeAndReadProtectedFile(
           )
           .get();
 
-        if (photoVis?.level === "share_on_mutual_consent") {
+        if (
+          photoVis?.level === "share_on_mutual_consent" ||
+          photoVis?.level === "after_mutual_consent"
+        ) {
           const viewerProfiles = db
             .select({ id: profiles.id })
             .from(profiles)

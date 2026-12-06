@@ -25,22 +25,22 @@ function renderTemplatedText(templateKey: string, varsJson: string): string {
   const ref = vars.ref ?? "your case";
   const sla = vars.sla ?? "office hours";
   switch (templateKey) {
-    case "request_received":
-      return `We received your request ${ref}. Our registration desk will call you within ${sla}.`;
-    case "missed_call":
-      return `We tried calling you regarding ${ref}. Request a callback anytime from your dashboard.`;
-    case "stage2_open":
-      return `Stage 2 biodata and privacy controls are now open for ${ref}.`;
-    case "changes_requested":
-      return `Our registration desk will call you regarding updates for ${ref}.`;
-    case "profile_active":
-      return `Profile ${ref} is now active in registration-desk matchmaking.`;
-    case "new_suggestion":
-      return `A new match summary is waiting for your review under ${ref}.`;
-    case "desk_will_call":
-      return `Our registration desk will call you soon regarding ${ref}.`;
-    case "case_closed":
-      return `Case ${ref} has been closed.`;
+      case "request_received":
+        return `We received your profile request ${ref}. Our team will call you within ${sla}.`;
+      case "missed_call":
+        return `We tried calling you regarding ${ref}. Request a callback anytime from your dashboard.`;
+      case "stage2_open":
+        return `Stage 2 biodata, photos, and privacy controls are now open for ${ref}.`;
+      case "changes_requested":
+        return `Our team will call you regarding updates for ${ref}.`;
+      case "profile_active":
+        return `Profile ${ref} is now active.`;
+      case "new_suggestion":
+        return `A new match summary is waiting for your review under ${ref}.`;
+      case "desk_will_call":
+        return `Our team will call you soon regarding ${ref}.`;
+      case "case_closed":
+        return `Case ${ref} has been closed.`;
     default:
       return `Update for ${ref}. Please check your account dashboard.`;
   }

@@ -10,6 +10,10 @@ const stage2Schema = z.object({
   smoke: z.string().max(40).optional().nullable(),
   drink: z.string().max(40).optional().nullable(),
   motherTongueId: z.string().max(64).optional().nullable(),
+  religionId: z.string().min(1).max(64).optional(),
+  casteId: z.string().max(64).optional().nullable(),
+  denominationId: z.string().max(64).optional().nullable(),
+  communityOther: z.string().max(120).optional().nullable(),
   educationSummary: z.string().max(180).optional().nullable(),
   occupationSummary: z.string().max(180).optional().nullable(),
   subjectName: z.string().max(120).optional().nullable(),
@@ -93,6 +97,7 @@ const stage2Schema = z.object({
       ]),
     )
     .optional(),
+  showcasePublic: z.boolean().optional(),
   submitForReview: z.boolean().optional(),
   expectedCaseVersion: z.number().int().optional(),
 });

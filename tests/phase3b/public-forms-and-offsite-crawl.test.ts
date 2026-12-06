@@ -12,12 +12,10 @@ import {
   submitContactMessage,
   submitEventEnquiry,
   type AnonymousPrincipal,
-  type StaffPrincipal,
 } from "@/server/dal";
-import { staffUsers } from "@/server/db/schema";
 import { scanHtmlForOffsitePaymentViolations } from "@/server/security/offsitePaymentGuard";
 import { generateId, hmacKeyedHash } from "@/server/services/crypto";
-import { createTestDbHarness, type TestDbHarness } from "../helpers/test-env";
+import { createTestDbHarness, seedSingleAdmin, type TestDbHarness } from "../helpers/test-env";
 
 let harness: TestDbHarness | null = null;
 
@@ -25,34 +23,6 @@ afterEach(() => {
   harness?.cleanup();
   harness = null;
 });
-
-function createAdmin(db: TestDbHarness["conn"]["db"]): StaffPrincipal {
-  const id = generateId();
-  const now = Date.now();
-  db.insert(staffUsers)
-    .values({
-      id,
-      username: `adm_${id}`,
-      displayName: "Admin Staff",
-      passwordHash: "hash",
-      mfaEnrolledAt: now,
-      status: "active",
-      createdAt: now,
-      updatedAt: now,
-    })
-    .run();
-
-  return {
-    kind: "staff",
-    staffId: id,
-    displayName: "Admin Staff",
-    roles: ["admin"],
-    sessionId: `ss_${id}`,
-    mfa: true,
-    accessJwtSub: `sub_${id}`,
-    requestId: generateId(),
-  };
-}
 
 describe("Phase 3B Public Forms, Empty Gated Pages & Zero-Payment Guard", () => {
   it("keeps empty gated pages hidden until published rows exist and encrypts public form leads", () => {
@@ -97,7 +67,7 @@ describe("Phase 3B Public Forms, Empty Gated Pages & Zero-Payment Guard", () => 
     expect(enq.id).toBeTruthy();
 
     // Staff Admin publishes real rows & decrypts leads
-    const admin = createAdmin(db);
+    const admin = seedSingleAdmin(db);
     expect(listStaffContactMessages(admin, { db })[0]?.name).toBe("Kiran Rao");
     expect(listStaffEnquiries(admin, { db })[0]?.eventType).toBe("Engagement ceremony");
 

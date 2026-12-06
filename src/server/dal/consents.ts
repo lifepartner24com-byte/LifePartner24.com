@@ -27,7 +27,8 @@ export type ConsentType =
   | "cat_family"
   | "share_details"
   | "call_recording"
-  | "marketing";
+  | "marketing"
+  | "public_showcase";
 
 export type ConsentGivenBy = "subject" | "submitter";
 export type ConsentMethod = "phone_call" | "in_app" | "written" | "in_person";
@@ -204,7 +205,7 @@ export function recordConsent(
         .values({
           id: generateId(),
           kind: "desk_lead_review",
-          targetRole: "registration_desk",
+          targetRole: "admin",
           caseId: input.caseId ?? null,
           createdAt: now,
         })

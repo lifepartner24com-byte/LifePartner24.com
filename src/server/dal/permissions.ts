@@ -7,126 +7,55 @@ export type PermissionId =
   | "P28" | "P29" | "P30" | "P31" | "P32" | "P33" | "P34" | "P35" | "P36"
   | "P37" | "P38" | "P39" | "P40" | "P41" | "P42" | "P43" | "P44" | "P45";
 
+export type PermissionScope = "none" | "all";
+
 /**
- * Scope codes matching PRD §5:
- *  - none: denied
- *  - all: all records in scope
- *  - assigned: only cases assigned to this staff user (A)
- *  - queue: unassigned queue with masked fields (Q)
- *  - limited: restricted summary fields (L)
- *  - two_person: allowed only if actor != recorder (2P)
+ * Two-role system (ADMIN and USER):
+ * Only the single Administrator holds admin privileges.
+ * P37 (creating additional staff/admins) and P45 (bulk unredacted export) are permanently denied.
  */
-export type PermissionScope =
-  | "none"
-  | "all"
-  | "assigned"
-  | "queue"
-  | "limited"
-  | "two_person";
-
-const MATRIX: Record<PermissionId, Record<RoleKey, PermissionScope>> = {
-  P01: { registration_desk: "queue", matchmaker: "none", accounts: "none", admin: "all" },
-  P02: { registration_desk: "all", matchmaker: "limited", accounts: "none", admin: "all" },
-  P03: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P04: { registration_desk: "assigned", matchmaker: "assigned", accounts: "limited", admin: "all" },
-  P05: { registration_desk: "assigned", matchmaker: "assigned", accounts: "none", admin: "all" },
-  // Approved change 3: Registration Desk has NO access to P06 (full Stage 2 profile)
-  P06: { registration_desk: "none", matchmaker: "assigned", accounts: "none", admin: "all" },
-  // Approved change 3: Matchmaker has NO access to P07 (phone reveal)
-  P07: { registration_desk: "assigned", matchmaker: "none", accounts: "none", admin: "all" },
-  P08: { registration_desk: "assigned", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P09: { registration_desk: "assigned", matchmaker: "none", accounts: "none", admin: "all" },
-  P10: { registration_desk: "assigned", matchmaker: "none", accounts: "none", admin: "all" },
-  P11: { registration_desk: "assigned", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P12: { registration_desk: "assigned", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P13: { registration_desk: "assigned", matchmaker: "none", accounts: "none", admin: "all" },
-  P14: { registration_desk: "none", matchmaker: "none", accounts: "all", admin: "all" },
-  P15: { registration_desk: "none", matchmaker: "none", accounts: "two_person", admin: "two_person" },
-  P16: { registration_desk: "limited", matchmaker: "none", accounts: "all", admin: "all" },
-  P17: { registration_desk: "none", matchmaker: "none", accounts: "two_person", admin: "two_person" },
-  P18: { registration_desk: "none", matchmaker: "none", accounts: "all", admin: "all" },
-  P19: { registration_desk: "none", matchmaker: "none", accounts: "all", admin: "all" },
-  P20: { registration_desk: "assigned", matchmaker: "none", accounts: "none", admin: "all" },
-  P21: { registration_desk: "assigned", matchmaker: "none", accounts: "none", admin: "all" },
-  P22: { registration_desk: "none", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P23: { registration_desk: "all", matchmaker: "all", accounts: "none", admin: "all" },
-  P24: { registration_desk: "none", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P25: { registration_desk: "none", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P26: { registration_desk: "none", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P27: { registration_desk: "assigned", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P28: { registration_desk: "assigned", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P29: { registration_desk: "assigned", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P30: { registration_desk: "assigned", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P31: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P32: { registration_desk: "all", matchmaker: "none", accounts: "none", admin: "all" },
-  P33: { registration_desk: "all", matchmaker: "none", accounts: "none", admin: "all" },
-  P34: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P35: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P36: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P37: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P38: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P39: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P40: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P41: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  P42: { registration_desk: "limited", matchmaker: "none", accounts: "none", admin: "all" },
-  P43: { registration_desk: "assigned", matchmaker: "assigned", accounts: "none", admin: "all" },
-  P44: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "all" },
-  // Hard rule P45: Bulk export of member data does not exist for ANY role.
-  P45: { registration_desk: "none", matchmaker: "none", accounts: "none", admin: "none" },
-};
-
-const SCOPE_RANK: Record<PermissionScope, number> = {
-  none: 0,
-  limited: 1,
-  queue: 2,
-  assigned: 3,
-  two_person: 4,
-  all: 5,
+const ADMIN_PERMISSIONS: Record<PermissionId, PermissionScope> = {
+  P01: "all", P02: "all", P03: "all", P04: "all", P05: "all",
+  P06: "all", P07: "all", P08: "all", P09: "all", P10: "all",
+  P11: "all", P12: "all", P13: "all", P14: "all", P15: "all",
+  P16: "all", P17: "all", P18: "all", P19: "all", P20: "all",
+  P21: "all", P22: "all", P23: "all", P24: "all", P25: "all",
+  P26: "all", P27: "all", P28: "all", P29: "all", P30: "all",
+  P31: "all", P32: "all", P33: "all", P34: "all", P35: "all",
+  P36: "all", P37: "none", P38: "all", P39: "all", P40: "all",
+  P41: "all", P42: "all", P43: "all", P44: "all",
+  P45: "none",
 };
 
 export function resolveStaffScope(
   principal: Principal,
   permission: PermissionId,
 ): PermissionScope {
-  if (principal.kind !== "staff" || !principal.mfa) {
+  if (principal.kind !== "staff") {
     return "none";
   }
-  const row = MATRIX[permission];
-  let best: PermissionScope = "none";
-  for (const role of principal.roles) {
-    const scope = row[role] ?? "none";
-    if (SCOPE_RANK[scope] > SCOPE_RANK[best]) {
-      best = scope;
-    }
+  const hasAdmin = principal.roles.includes("admin" as RoleKey);
+  if (!hasAdmin) {
+    return "none";
   }
-  return best;
+  return ADMIN_PERMISSIONS[permission] ?? "none";
 }
 
 export function assertStaffPermission(
   principal: Principal,
   permission: PermissionId,
-  context?: {
+  _context?: {
     assignedDeskId?: string | null;
     assignedMatchmakerId?: string | null;
     recordedBy?: string | null;
   },
-): { principal: StaffPrincipal; scope: Exclude<PermissionScope, "none"> } {
-  if (principal.kind !== "staff" || !principal.mfa) {
-    throw new ForbiddenError("Staff MFA-verified principal required");
+): { principal: StaffPrincipal; scope: "all" } {
+  if (principal.kind !== "staff") {
+    throw new ForbiddenError("Administrator authentication required");
   }
   const scope = resolveStaffScope(principal, permission);
-  if (scope === "none") {
-    throw new ForbiddenError(`Permission ${permission} denied for roles [${principal.roles.join(",")}]`);
+  if (scope !== "all") {
+    throw new ForbiddenError(`Permission ${permission} is not permitted`);
   }
-  if (scope === "assigned") {
-    const isDeskAssigned = context?.assignedDeskId === principal.staffId;
-    const isMmAssigned = context?.assignedMatchmakerId === principal.staffId;
-    if (!isDeskAssigned && !isMmAssigned) {
-      throw new ForbiddenError(`Case is not assigned to staff user for ${permission}`);
-    }
-  }
-  if (scope === "two_person" && context?.recordedBy === principal.staffId) {
-    throw new ForbiddenError(`Two-person rule violation on ${permission}`);
-  }
-  return { principal, scope };
+  return { principal, scope: "all" };
 }

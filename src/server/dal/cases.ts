@@ -350,7 +350,7 @@ export function selfAssignCase(
   caseId: string,
   options: { db?: AppDb; now?: number } = {},
 ): void {
-  const { scope } = assertStaffPermission(principal, "P02");
+  assertStaffPermission(principal, "P02");
   const db = options.db ?? getDbConnection().db;
   const now = options.now ?? Date.now();
 
@@ -358,35 +358,14 @@ export function selfAssignCase(
     const row = db.select().from(cases).where(eq(cases.id, caseId)).get();
     if (!row) throw new NotFoundError("Case not found");
 
-    const isMatchmakerOnly =
-      principal.roles.includes("matchmaker") &&
-      !principal.roles.includes("registration_desk") &&
-      !principal.roles.includes("admin");
-
-    if (scope === "limited" || isMatchmakerOnly) {
-      const mmEligible = new Set<string>([
-        "Stage2Received",
-        "UnderReview",
-        "Active",
-        "MatchSuggested",
-        "MemberInterested",
-        "CounterpartyFlagged",
-        "BothConsented",
-        "MeetingScheduled",
-      ]);
-      if (!mmEligible.has(row.state)) {
-        throw new ForbiddenError("Matchmaker cannot self-assign before Stage2Received");
-      }
-      db.update(cases)
-        .set({ assignedMatchmakerId: principal.staffId, updatedAt: now })
-        .where(eq(cases.id, caseId))
-        .run();
-    } else {
-      db.update(cases)
-        .set({ assignedDeskId: principal.staffId, updatedAt: now })
-        .where(eq(cases.id, caseId))
-        .run();
-    }
+    db.update(cases)
+      .set({
+        assignedDeskId: principal.staffId,
+        assignedMatchmakerId: principal.staffId,
+        updatedAt: now,
+      })
+      .where(eq(cases.id, caseId))
+      .run();
 
     writeAuditInTx(principal, db, {
       action: "case.self_assigned",

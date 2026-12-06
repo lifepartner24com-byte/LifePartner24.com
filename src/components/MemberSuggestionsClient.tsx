@@ -151,9 +151,9 @@ export function MemberSuggestionsClient({
                     type="button"
                     disabled={busyId === item.suggestionId}
                     onClick={() => void respond(item.suggestionId, true)}
-                    className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--ink-primary)] px-4 py-2 text-xs font-semibold text-[var(--bg-surface)] disabled:opacity-50"
+                    className="lp-btn lp-btn-primary lp-btn-sm flex-1"
                   >
-                    <Heart className="h-3.5 w-3.5 text-[var(--accent-gold)]" aria-hidden="true" />
+                    <Heart className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Interested</span>
                   </button>
                   <button

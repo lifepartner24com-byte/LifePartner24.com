@@ -2,15 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getDbConnection, openEncryptedDatabase, type DbConnection } from "./client";
+import { COMMUNITY_LOOKUPS, ensureCommunityLookups } from "./communityLookups";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = path.join(currentDir, "migrations");
 
 const DEFAULT_ROLES: Array<{ id: string; key: string; name: string }> = [
-  { id: "role_registration_desk", key: "registration_desk", name: "Registration Desk" },
-  { id: "role_matchmaker", key: "matchmaker", name: "Matchmaker" },
-  { id: "role_accounts", key: "accounts", name: "Accounts" },
-  { id: "role_admin", key: "admin", name: "Admin" },
+  { id: "role_admin", key: "admin", name: "Administrator" },
 ];
 
 const DEFAULT_SETTINGS: Array<{ key: string; value: string }> = [
@@ -54,22 +52,7 @@ const STARTER_LOOKUPS: Array<{
   labelEn: string;
   rank: number;
 }> = [
-  { id: "rel_hindu", listKey: "religion", parentId: null, labelEn: "Hindu", rank: 1 },
-  { id: "rel_christian", listKey: "religion", parentId: null, labelEn: "Christian", rank: 2 },
-  { id: "caste_reddy", listKey: "caste", parentId: "rel_hindu", labelEn: "Reddy", rank: 1 },
-  { id: "caste_kamma", listKey: "caste", parentId: "rel_hindu", labelEn: "Kamma", rank: 2 },
-  { id: "caste_kapu", listKey: "caste", parentId: "rel_hindu", labelEn: "Kapu", rank: 3 },
-  { id: "caste_brahmin", listKey: "caste", parentId: "rel_hindu", labelEn: "Brahmin", rank: 4 },
-  { id: "caste_vyshya", listKey: "caste", parentId: "rel_hindu", labelEn: "Arya Vysya", rank: 5 },
-  { id: "caste_padmashali", listKey: "caste", parentId: "rel_hindu", labelEn: "Padmashali", rank: 6 },
-  { id: "caste_yadav", listKey: "caste", parentId: "rel_hindu", labelEn: "Yadav", rank: 7 },
-  { id: "caste_other_hindu", listKey: "caste", parentId: "rel_hindu", labelEn: "Other Hindu Caste (please specify)", rank: 99 },
-  { id: "den_rc", listKey: "denomination", parentId: "rel_christian", labelEn: "Roman Catholic", rank: 1 },
-  { id: "den_csi", listKey: "denomination", parentId: "rel_christian", labelEn: "CSI (Church of South India)", rank: 2 },
-  { id: "den_baptist", listKey: "denomination", parentId: "rel_christian", labelEn: "Baptist", rank: 3 },
-  { id: "den_pentecostal", listKey: "denomination", parentId: "rel_christian", labelEn: "Pentecostal", rank: 4 },
-  { id: "den_lutheran", listKey: "denomination", parentId: "rel_christian", labelEn: "Lutheran", rank: 5 },
-  { id: "den_other_chr", listKey: "denomination", parentId: "rel_christian", labelEn: "Other Christian Denomination (please specify)", rank: 99 },
+  ...COMMUNITY_LOOKUPS,
   { id: "edu_highschool", listKey: "education_level", parentId: null, labelEn: "High School / Intermediate", rank: 1 },
   { id: "edu_diploma", listKey: "education_level", parentId: null, labelEn: "Diploma", rank: 2 },
   { id: "edu_bachelors", listKey: "education_level", parentId: null, labelEn: "Bachelor's Degree", rank: 3 },
@@ -236,6 +219,8 @@ export function runMigrations(conn: DbConnection): { applied: string[] } {
 
     applyTx();
   }
+
+  ensureCommunityLookups(sqlite);
 
   return { applied: appliedNow };
 }

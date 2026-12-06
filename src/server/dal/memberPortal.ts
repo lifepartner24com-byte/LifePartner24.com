@@ -90,6 +90,8 @@ export interface MemberDashboardSummary {
     gender: string;
     maritalStatus: string;
     pausedAt: number | null;
+    showcasePublic: boolean;
+    completionPercent: number;
     caseId: string | null;
     refCode: string | null;
     caseState: string | null;
@@ -111,7 +113,7 @@ export function getMemberDashboard(
 ): MemberDashboardSummary {
   const db = options.db ?? getDbConnection().db;
 
-  // Query 1: Profiles JOIN latest/open cases
+  // Query 1: Profiles JOIN latest/open cases + completion subqueries
   const profileRows = db
     .select({
       profileId: profiles.id,
@@ -120,6 +122,13 @@ export function getMemberDashboard(
       gender: profiles.gender,
       maritalStatus: profiles.maritalStatus,
       pausedAt: profiles.pausedAt,
+      showcasePublic: profiles.showcasePublic,
+      educationSummary: profiles.educationSummary,
+      occupationSummary: profiles.occupationSummary,
+      heightCm: profiles.heightCm,
+      hasBiodata: sql<number>`EXISTS(SELECT 1 FROM profile_biodata pb WHERE pb.profile_id = ${profiles.id})`,
+      hasPreferences: sql<number>`EXISTS(SELECT 1 FROM partner_preferences pp WHERE pp.profile_id = ${profiles.id})`,
+      photoCount: sql<number>`(SELECT count(*) FROM photos ph WHERE ph.profile_id = ${profiles.id} AND ph.deleted_at IS NULL)`,
       caseId: cases.id,
       refCode: cases.refCode,
       caseState: cases.state,
@@ -179,22 +188,32 @@ export function getMemberDashboard(
   const cbSet = new Set(openCallbacks.map((c) => c.caseId));
 
   return {
-    profiles: profileRows.map((row) => ({
-      profileId: row.profileId,
-      subjectName: row.subjectName,
-      relationship: row.relationship,
-      gender: row.gender,
-      maritalStatus: row.maritalStatus,
-      pausedAt: row.pausedAt,
-      caseId: row.caseId,
-      refCode: row.refCode,
-      caseState: row.caseState,
-      closedOutcome: row.closedOutcome,
-      caseVersion: row.caseVersion,
-      openSuggestionsCount: row.caseId ? (suggMap.get(row.caseId) ?? 0) : 0,
-      hasOpenCallback: row.caseId ? cbSet.has(row.caseId) : false,
-      updatedAt: row.updatedAt,
-    })),
+    profiles: profileRows.map((row) => {
+      let score = 25; // Stage 1 basics saved
+      if (row.educationSummary && row.occupationSummary) score += 15;
+      if (row.heightCm) score += 10;
+      if (row.hasBiodata) score += 20;
+      if (row.hasPreferences) score += 15;
+      if (Number(row.photoCount) >= 1) score += 15;
+      return {
+        profileId: row.profileId,
+        subjectName: row.subjectName,
+        relationship: row.relationship,
+        gender: row.gender,
+        maritalStatus: row.maritalStatus,
+        pausedAt: row.pausedAt,
+        showcasePublic: Boolean(row.showcasePublic),
+        completionPercent: Math.min(100, score),
+        caseId: row.caseId,
+        refCode: row.refCode,
+        caseState: row.caseState,
+        closedOutcome: row.closedOutcome,
+        caseVersion: row.caseVersion,
+        openSuggestionsCount: row.caseId ? (suggMap.get(row.caseId) ?? 0) : 0,
+        hasOpenCallback: row.caseId ? cbSet.has(row.caseId) : false,
+        updatedAt: row.updatedAt,
+      };
+    }),
     unreadNotificationsCount: Number(unreadRow?.count ?? 0),
   };
 }
@@ -372,6 +391,7 @@ export function getMemberProfileDetail(
     "cat_family",
     "listing",
     "share_details",
+    "public_showcase",
   ];
   const consents: Record<string, boolean> = {};
   for (const ct of consentTypes) {
@@ -435,6 +455,7 @@ export function getMemberProfileDetail(
       drink: profileRow.drinking,
       motherTongueId: profileRow.motherTongueId,
       pausedAt: profileRow.pausedAt,
+      showcasePublic: Boolean(profileRow.showcasePublic),
       identityLocked: caseRow ? POST_CONSENT_IDENTITY_LOCK_STATES.has(caseRow.state) : false,
     },
     caseInfo: caseRow
@@ -532,6 +553,10 @@ export interface Stage2BiodataInput {
   smoke?: string | null;
   drink?: string | null;
   motherTongueId?: string | null;
+  religionId?: string;
+  casteId?: string | null;
+  denominationId?: string | null;
+  communityOther?: string | null;
   educationSummary?: string | null;
   occupationSummary?: string | null;
   // Identity edit guard test fields (blocked after ConsentVerified)
@@ -595,6 +620,7 @@ export interface Stage2BiodataInput {
   grantCategoryConsents?: Array<
     "cat_religion" | "cat_caste" | "cat_horoscope" | "cat_photos" | "cat_income" | "cat_family"
   >;
+  showcasePublic?: boolean;
   noticeVersion?: string;
   submitForReview?: boolean;
   expectedCaseVersion?: number;
@@ -708,12 +734,20 @@ export function saveStage2Biodata(
         "Family details require explicit category consent (cat_family) first.",
       );
     }
-    if (profileRow.religionId && !hasConsent("cat_religion")) {
+    const effectiveReligionId = input.religionId ?? profileRow.religionId;
+    const effectiveCasteId =
+      input.casteId !== undefined ? input.casteId : profileRow.casteId;
+    const effectiveDenominationId =
+      input.denominationId !== undefined ? input.denominationId : profileRow.denominationId;
+    const effectiveCommunityOther =
+      input.communityOther !== undefined ? input.communityOther : profileRow.communityOther;
+
+    if (effectiveReligionId && !hasConsent("cat_religion")) {
       throw new ValidationError(
         "Religion data processing requires explicit category consent (cat_religion).",
       );
     }
-    if ((profileRow.casteId || profileRow.denominationId) && !hasConsent("cat_caste")) {
+    if ((effectiveCasteId || effectiveDenominationId) && !hasConsent("cat_caste")) {
       throw new ValidationError(
         "Community/caste/denomination processing requires explicit category consent (cat_caste).",
       );
@@ -738,6 +772,10 @@ export function saveStage2Biodata(
           diet: input.diet ?? null,
           smoke: input.smoke ?? null,
           drink: input.drink ?? null,
+          religionId: effectiveReligionId,
+          casteId: effectiveCasteId ?? null,
+          denominationId: effectiveDenominationId ?? null,
+          communityOther: effectiveCommunityOther ?? null,
           educationSummary: input.educationSummary ?? null,
           occupationSummary: input.occupationSummary ?? null,
           fullName: input.fullName ?? null,
@@ -767,6 +805,10 @@ export function saveStage2Biodata(
           smoking: input.smoke ?? profileRow.smoking,
           drinking: input.drink ?? profileRow.drinking,
           motherTongueId: input.motherTongueId ?? profileRow.motherTongueId,
+          religionId: effectiveReligionId,
+          casteId: effectiveCasteId ?? null,
+          denominationId: effectiveDenominationId ?? null,
+          communityOther: effectiveCommunityOther?.trim() || null,
           educationSummary: input.educationSummary ?? profileRow.educationSummary,
           occupationSummary: input.occupationSummary ?? profileRow.occupationSummary,
           updatedAt: now,
@@ -896,6 +938,29 @@ export function saveStage2Biodata(
           set: { level, updatedAt: now },
         })
         .run();
+    }
+
+    // Explicit public showcase opt-in consent
+    if (typeof input.showcasePublic === "boolean") {
+      const nextFlag = input.showcasePublic ? 1 : 0;
+      if (nextFlag !== profileRow.showcasePublic) {
+        tx.update(profiles)
+          .set({ showcasePublic: nextFlag, updatedAt: now })
+          .where(eq(profiles.id, profileId))
+          .run();
+        recordConsent(principal, {
+          profileId,
+          caseId: caseRow.id,
+          consentType: "public_showcase",
+          status: input.showcasePublic ? "granted" : "withdrawn",
+          givenBy: profileRow.relationship === "self" ? "subject" : "submitter",
+          method: "in_app",
+          noticeVersion: noticeVer,
+          purposeCode: "featured_public_showcase",
+          now,
+          db: tx,
+        });
+      }
     }
 
     writeAuditInTx(principal, tx, {

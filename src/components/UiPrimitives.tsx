@@ -20,6 +20,11 @@ const TONE_MAP: Record<string, string> = {
   BothConsented: "border-[var(--status-success)]/50 bg-emerald-500/15 text-[var(--status-success)]",
   MeetingScheduled: "border-[var(--status-success)]/50 bg-emerald-500/15 text-[var(--status-success)]",
   Closed: "border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--ink-muted)]",
+  active: "border-[var(--status-success)]/40 bg-emerald-500/10 text-[var(--status-success)]",
+  suspended: "border-[var(--status-danger)]/40 bg-red-500/10 text-[var(--status-danger)]",
+  approved: "border-[var(--status-success)]/40 bg-emerald-500/10 text-[var(--status-success)]",
+  pending: "border-[var(--status-warning)]/40 bg-amber-500/10 text-[var(--status-warning)]",
+  rejected: "border-[var(--status-danger)]/40 bg-red-500/10 text-[var(--status-danger)]",
 };
 
 export function StatusBadge({ label }: { label: string }) {
@@ -39,7 +44,7 @@ export function SkeletonCard({ lines = 3 }: { lines?: number }) {
   return (
     <div
       aria-hidden="true"
-      className="animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6"
+      className="lp-card animate-pulse p-6"
     >
       <div className="h-5 w-1/3 rounded bg-[var(--bg-surface-subtle)]" />
       <div className="mt-4 space-y-2.5">
@@ -64,13 +69,10 @@ export function EmptyStateCard({
 }) {
   return (
     <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center">
-      <p className="font-display text-xl font-semibold text-[var(--ink-primary)]">{title}</p>
+      <p className="font-display text-xl">{title}</p>
       <p className="mx-auto mt-2 max-w-md text-sm text-[var(--ink-secondary)]">{description}</p>
       {actionHref && actionLabel ? (
-        <Link
-          href={actionHref}
-          className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[var(--ink-primary)] px-5 py-2 text-sm font-semibold text-[var(--bg-surface)] hover:opacity-90"
-        >
+        <Link href={actionHref} className="lp-btn lp-btn-primary lp-btn-sm mt-5">
           {actionLabel}
         </Link>
       ) : null}
@@ -80,26 +82,20 @@ export function EmptyStateCard({
 
 export function AccessDeniedCard({
   title = "Access Restricted",
-  message = "Your current staff role does not have permission to open this screen.",
-  backHref = "/desk/queue",
+  message = "You do not have permission to view this page.",
+  backHref = "/",
 }: {
   title?: string;
   message?: string;
   backHref?: string;
 }) {
   return (
-    <section
-      role="alert"
-      className="mx-auto max-w-xl rounded-2xl border border-[var(--status-danger)]/40 bg-[var(--bg-surface)] p-8 text-center shadow-[var(--shadow-card)]"
-    >
+    <section role="alert" className="lp-card mx-auto max-w-xl p-8 text-center">
       <ShieldAlert className="mx-auto h-10 w-10 text-[var(--status-danger)]" aria-hidden="true" />
-      <h1 className="mt-3 font-display text-2xl font-semibold">{title}</h1>
+      <h1 className="mt-3 !text-2xl">{title}</h1>
       <p className="mt-2 text-sm text-[var(--ink-secondary)]">{message}</p>
-      <Link
-        href={backHref}
-        className="mt-5 inline-flex min-h-[44px] items-center rounded-xl bg-[var(--ink-primary)] px-5 py-2 text-sm font-semibold text-[var(--bg-surface)]"
-      >
-        Return to Queue
+      <Link href={backHref} className="lp-btn lp-btn-primary lp-btn-sm mt-5">
+        Go Back
       </Link>
     </section>
   );
@@ -113,7 +109,7 @@ export function WatermarkOverlay({ watermark }: { watermark: string }) {
     >
       <span className="inline-flex items-center gap-1.5 font-medium">
         <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-gold-text)]" aria-hidden="true" />
-        Restricted desk view — logged in audit trail
+        Restricted admin view — logged in audit trail
       </span>
       <span className="font-mono text-[11px]">{watermark}</span>
     </div>

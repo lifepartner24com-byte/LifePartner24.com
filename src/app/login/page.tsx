@@ -8,20 +8,29 @@ export const dynamic = "force-dynamic";
 export default async function MemberLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; mode?: string }>;
 }) {
-  const [{ navVisibility, isMemberSignedIn }, query] = await Promise.all([
-    loadPublicShellContext(),
-    searchParams,
-  ]);
+  const [{ navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken }, query] =
+    await Promise.all([loadPublicShellContext(), searchParams]);
 
+  if (query.mode === "register") {
+    redirect("/register");
+  }
   if (isMemberSignedIn) {
     redirect("/account");
   }
+  if (isAdminSignedIn) {
+    redirect("/admin");
+  }
 
   return (
-    <PublicShell navVisibility={navVisibility} isMemberSignedIn={false}>
-      <div className="py-6">
+    <PublicShell
+      navVisibility={navVisibility}
+      isMemberSignedIn={false}
+      isAdminSignedIn={false}
+      csrfToken={csrfToken}
+    >
+      <div className="py-4 sm:py-8">
         <MemberLoginClient nextUrl={query.next} />
       </div>
     </PublicShell>

@@ -1,11 +1,25 @@
 import { and, eq } from "drizzle-orm";
 import type { AppDb } from "@/server/db/client";
-import { notificationPreferences, notifications, notificationTemplates } from "@/server/db/schema";
+import {
+  notificationPreferences,
+  notifications,
+  notificationTemplates,
+} from "@/server/db/schema";
 import { generateId } from "@/server/services/crypto";
-import { renderAllowedSmsTemplate, type SmsTemplateVars } from "@/server/services/sms";
 import type { Principal } from "./types";
 
 const ALLOWED_VAR_KEYS = new Set(["otp", "ref", "sla"]);
+
+export type NotificationTemplateVars = Record<string, string>;
+
+function renderAllowedTemplate(template: string, vars: NotificationTemplateVars): string {
+  return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, key: string) => {
+    if (!ALLOWED_VAR_KEYS.has(key)) {
+      throw new Error(`Disallowed notification template variable: ${key}`);
+    }
+    return vars[key] ?? "";
+  });
+}
 
 export function enqueueNotificationInTx(
   _principal: Principal,
@@ -14,7 +28,7 @@ export function enqueueNotificationInTx(
     accountId: string;
     templateKey: string;
     channel: "sms" | "email" | "whatsapp" | "in_app";
-    vars: SmsTemplateVars;
+    vars: NotificationTemplateVars;
     now?: number;
   },
 ): { id: string; suppressed: boolean } {
@@ -38,7 +52,7 @@ export function enqueueNotificationInTx(
     .get();
 
   if (tpl) {
-    renderAllowedSmsTemplate(tpl.body, input.vars);
+    renderAllowedTemplate(tpl.body, input.vars);
   }
 
   const optOut = db

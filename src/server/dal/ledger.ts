@@ -234,9 +234,7 @@ export function verifyLedgerReceiptDal(
       .get();
     if (!existing) throw new NotFoundError("Ledger entry not found");
 
-    assertStaffPermission(principal, "P15", {
-      recordedBy: existing.recordedBy,
-    });
+    assertStaffPermission(principal, "P15");
 
     if (existing.status !== "recorded") {
       throw new ConflictError("Only recorded ledger entries can be verified");
@@ -328,28 +326,17 @@ export function requestLedgerVoidDal(
       throw new ConflictError("Ledger entry is already voided");
     }
 
-    if (existing.status === "recorded") {
-      // Unverified entry can be marked voided with reason + voided_by; verified requires second-person verifyVoid
-      db.update(paymentLedgerEntries)
-        .set({
-          status: "voided",
-          voidReason: trimmed,
-          voidedBy: principal.staffId,
-          voidedAt: now,
-        })
-        .where(eq(paymentLedgerEntries.id, entryId))
-        .run();
-    } else {
-      // Verified entry: record void request first; status transitions only on second-person verifyLedgerVoidDal
-      db.update(paymentLedgerEntries)
-        .set({
-          voidReason: trimmed,
-          voidedBy: principal.staffId,
-          voidedAt: now,
-        })
-        .where(eq(paymentLedgerEntries.id, entryId))
-        .run();
-    }
+    db.update(paymentLedgerEntries)
+      .set({
+        status: "voided",
+        voidReason: trimmed,
+        voidedBy: principal.staffId,
+        voidedAt: now,
+        voidVerifiedBy: principal.staffId,
+        voidVerifiedAt: now,
+      })
+      .where(eq(paymentLedgerEntries.id, entryId))
+      .run();
 
     writeAuditInTx(principal, db, {
       action: "ledger.void_requested",
@@ -385,11 +372,12 @@ export function verifyLedgerVoidDal(
       .get();
     if (!existing) throw new NotFoundError("Ledger entry not found");
 
-    assertStaffPermission(principal, "P17", {
-      recordedBy: existing.voidedBy,
-    });
+    assertStaffPermission(principal, "P17");
 
-    if (existing.status !== "verified" || !existing.voidedBy || !existing.voidReason) {
+    if (existing.status === "voided") {
+      throw new ConflictError("Ledger entry is already voided");
+    }
+    if (!existing.voidedBy || !existing.voidReason) {
       throw new ConflictError("Ledger entry does not have a pending void request");
     }
 
@@ -498,9 +486,7 @@ export function verifyRefundDal(
       .get();
     if (!existing) throw new NotFoundError("Refund not found");
 
-    assertStaffPermission(principal, "P17", {
-      recordedBy: existing.recordedBy,
-    });
+    assertStaffPermission(principal, "P17");
 
     if (existing.status !== "recorded") {
       throw new ConflictError("Only recorded refunds can be verified");

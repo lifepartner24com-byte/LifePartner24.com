@@ -1,17 +1,26 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getEnv } from "@/server/config/env";
 import { getDbConnection, type AppDb } from "@/server/db/client";
+import { ensureCommunityLookups } from "@/server/db/communityLookups";
 import {
+  cases,
   contactMessages,
   contentPages,
   eventEnquiries,
   faqItems,
   lookupItems,
+  partnerPreferences,
+  photos,
   plans,
+  profileBiodata,
+  profiles,
+  profileVisibility,
   successStories,
 } from "@/server/db/schema";
 import { sharedCache } from "@/server/services/cache";
+import { readAndDecryptFile } from "@/server/services/uploadPipeline";
 import {
+  decryptField,
   encryptField,
   generateId,
   hmacKeyedHash,
@@ -19,7 +28,7 @@ import {
 } from "@/server/services/crypto";
 import { writeAuditInTx } from "./audit";
 import { consumeDurableRateLimit } from "./rateLimit";
-import { ValidationError, type Principal } from "./types";
+import { NotFoundError, ValidationError, type Principal } from "./types";
 
 export interface PublicLookupItem {
   id: string;
@@ -105,7 +114,11 @@ export function getPublicLookups(
     : undefined;
   if (cached) return cached;
 
-  const db = options.db ?? getDbConnection().db;
+  const conn = options.db ? null : getDbConnection();
+  if (conn) {
+    ensureCommunityLookups(conn.sqlite);
+  }
+  const db = options.db ?? conn!.db;
   const rows = db
     .select({
       id: lookupItems.id,
@@ -325,6 +338,315 @@ export function submitContactMessage(
   });
 
   return { id };
+}
+
+export interface FeaturedPublicProfile {
+  profileId: string;
+  displayName: string;
+  age: number;
+  profession: string;
+  location: string;
+  isPremium: boolean;
+  photoUrl: string | null;
+}
+
+export interface PublicProfileDetail {
+  profileId: string;
+  displayName: string;
+  gender: string;
+  age: number;
+  maritalStatus: string;
+  heightCm: number | null;
+  diet: string | null;
+  religionLabel: string | null;
+  communityLabel: string | null;
+  motherTongueLabel: string | null;
+  educationSummary: string | null;
+  qualificationLabel: string | null;
+  institution: string | null;
+  profession: string | null;
+  designation: string | null;
+  employer: string | null;
+  location: string;
+  workLocation: string | null;
+  familyDetails: {
+    fatherOccupation?: string;
+    motherOccupation?: string;
+    siblings?: string;
+    nativePlace?: string;
+    familyValues?: string;
+  } | null;
+  preferences: {
+    ageMin: number;
+    ageMax: number;
+    heightMinCm: number | null;
+    heightMaxCm: number | null;
+    maritalStatuses: string[];
+    otherExpectations: string | null;
+  } | null;
+  isPremium: boolean;
+  photoUrl: string | null;
+}
+
+const PUBLIC_ACTIVE_STATES = [
+  "Active",
+  "MatchSuggested",
+  "MemberInterested",
+  "CounterpartyFlagged",
+  "BothConsented",
+  "MeetingScheduled",
+];
+
+function computeAgeFromBirthYm(birthYm: number, nowMs: number): number {
+  const birthYear = Math.floor(birthYm / 100);
+  const birthMonth = birthYm % 100;
+  const nowDate = new Date(nowMs);
+  let age = nowDate.getUTCFullYear() - birthYear;
+  if (nowDate.getUTCMonth() + 1 < birthMonth) {
+    age -= 1;
+  }
+  return Math.max(18, age);
+}
+
+/**
+ * Returns real, admin-approved, active member profiles whose owners opted
+ * into public featured showcase. Never fabricates data.
+ */
+export function getPublicFeaturedProfiles(
+  _principal: Principal,
+  options: { limit?: number; now?: number; db?: AppDb } = {},
+): FeaturedPublicProfile[] {
+  const db = options.db ?? getDbConnection().db;
+  const now = options.now ?? Date.now();
+  const limit = Math.min(Math.max(options.limit ?? 8, 1), 16);
+
+  const rows = db
+    .select({
+      profileId: profiles.id,
+      subjectName: profiles.subjectName,
+      birthYm: profiles.birthYm,
+      occupationId: profiles.occupationId,
+      occupationSummary: profiles.occupationSummary,
+      cityId: profiles.cityId,
+      stateId: profiles.stateId,
+      planId: cases.planId,
+      membershipExpiresAt: cases.membershipExpiresAt,
+      primaryPhotoId: sql<string | null>`(SELECT ph.id FROM photos ph WHERE ph.profile_id = ${profiles.id} AND ph.moderation_status = 'approved' AND ph.deleted_at IS NULL ORDER BY ph.is_primary DESC, ph.sort_order ASC LIMIT 1)`,
+    })
+    .from(profiles)
+    .innerJoin(cases, eq(cases.id, profiles.currentCaseId))
+    .where(
+      and(
+        eq(profiles.isMatchable, 1),
+        eq(profiles.showcasePublic, 1),
+        isNull(profiles.deletedAt),
+        isNull(profiles.pausedAt),
+        inArray(cases.state, PUBLIC_ACTIVE_STATES),
+      ),
+    )
+    .orderBy(desc(profiles.updatedAt))
+    .limit(limit)
+    .all();
+
+  if (rows.length === 0) return [];
+
+  const lookupRows = db
+    .select({ id: lookupItems.id, labelEn: lookupItems.labelEn })
+    .from(lookupItems)
+    .all();
+  const labelMap = new Map(lookupRows.map((l) => [l.id, l.labelEn]));
+
+  return rows.map((r) => {
+    const cityLabel = r.cityId ? labelMap.get(r.cityId) : null;
+    const stateLabel = labelMap.get(r.stateId) ?? null;
+    const location = [cityLabel, stateLabel].filter(Boolean).join(", ") || "India";
+    const profession =
+      r.occupationSummary?.trim() ||
+      (r.occupationId ? labelMap.get(r.occupationId) : null) ||
+      "Member";
+    const isPremium = Boolean(
+      r.planId && (!r.membershipExpiresAt || r.membershipExpiresAt > now),
+    );
+    return {
+      profileId: r.profileId,
+      displayName: r.subjectName,
+      age: computeAgeFromBirthYm(r.birthYm, now),
+      profession,
+      location,
+      isPremium,
+      photoUrl: r.primaryPhotoId ? `/api/public/photos/${r.primaryPhotoId}` : null,
+    };
+  });
+}
+
+/**
+ * Returns public profile details for an opted-in, active member profile.
+ * Respects privacy visibility settings and never exposes phone, email, or address.
+ */
+export function getPublicProfileDetail(
+  _principal: Principal,
+  profileId: string,
+  options: { now?: number; db?: AppDb } = {},
+): PublicProfileDetail {
+  const db = options.db ?? getDbConnection().db;
+  const now = options.now ?? Date.now();
+
+  const row = db
+    .select({
+      profile: profiles,
+      planId: cases.planId,
+      membershipExpiresAt: cases.membershipExpiresAt,
+      primaryPhotoId: sql<string | null>`(SELECT ph.id FROM photos ph WHERE ph.profile_id = ${profiles.id} AND ph.moderation_status = 'approved' AND ph.deleted_at IS NULL ORDER BY ph.is_primary DESC, ph.sort_order ASC LIMIT 1)`,
+    })
+    .from(profiles)
+    .innerJoin(cases, eq(cases.id, profiles.currentCaseId))
+    .where(
+      and(
+        eq(profiles.id, profileId),
+        eq(profiles.isMatchable, 1),
+        eq(profiles.showcasePublic, 1),
+        isNull(profiles.deletedAt),
+        isNull(profiles.pausedAt),
+        inArray(cases.state, PUBLIC_ACTIVE_STATES),
+      ),
+    )
+    .get();
+
+  if (!row) {
+    throw new NotFoundError("Profile not found");
+  }
+
+  const p = row.profile;
+  const biodata = db
+    .select()
+    .from(profileBiodata)
+    .where(eq(profileBiodata.profileId, p.id))
+    .get();
+  const pref = db
+    .select()
+    .from(partnerPreferences)
+    .where(eq(partnerPreferences.profileId, p.id))
+    .get();
+  const visRows = db
+    .select()
+    .from(profileVisibility)
+    .where(eq(profileVisibility.profileId, p.id))
+    .all();
+  const visMap = new Map(visRows.map((v) => [v.fieldGroup, v.level]));
+
+  const lookupRows = db
+    .select({ id: lookupItems.id, labelEn: lookupItems.labelEn })
+    .from(lookupItems)
+    .all();
+  const labelMap = new Map(lookupRows.map((l) => [l.id, l.labelEn]));
+
+  const allowReligion = visMap.get("religion") !== "staff_only";
+  const allowCaste = visMap.get("caste") !== "staff_only";
+  const allowFamily = visMap.get("family") !== "staff_only";
+
+  let familyDetails: PublicProfileDetail["familyDetails"] = null;
+  if (allowFamily && biodata?.familyEnc) {
+    try {
+      familyDetails = JSON.parse(
+        decryptField("profile_biodata", "family_enc", p.id, biodata.familyEnc),
+      ) as PublicProfileDetail["familyDetails"];
+    } catch {
+      familyDetails = null;
+    }
+  }
+
+  const cityLabel = p.cityId ? labelMap.get(p.cityId) : null;
+  const stateLabel = labelMap.get(p.stateId) ?? null;
+  const location = [cityLabel, stateLabel].filter(Boolean).join(", ") || "India";
+
+  return {
+    profileId: p.id,
+    displayName: p.subjectName,
+    gender: p.gender,
+    age: computeAgeFromBirthYm(p.birthYm, now),
+    maritalStatus: p.maritalStatus,
+    heightCm: p.heightCm,
+    diet: p.diet,
+    religionLabel: allowReligion ? (labelMap.get(p.religionId) ?? null) : null,
+    communityLabel: allowCaste
+      ? (p.casteId ? labelMap.get(p.casteId) ?? null : p.denominationId ? labelMap.get(p.denominationId) ?? null : p.communityOther)
+      : null,
+    motherTongueLabel: p.motherTongueId ? (labelMap.get(p.motherTongueId) ?? null) : null,
+    educationSummary: p.educationSummary,
+    qualificationLabel: biodata?.highestQualificationId
+      ? (labelMap.get(biodata.highestQualificationId) ?? null)
+      : null,
+    institution: biodata?.institution ?? null,
+    profession:
+      p.occupationSummary?.trim() ||
+      (p.occupationId ? (labelMap.get(p.occupationId) ?? null) : null),
+    designation: biodata?.designation ?? null,
+    employer: biodata?.employer ?? null,
+    location,
+    workLocation: biodata?.workCityId ? (labelMap.get(biodata.workCityId) ?? null) : null,
+    familyDetails,
+    preferences: pref
+      ? {
+          ageMin: pref.ageMin,
+          ageMax: pref.ageMax,
+          heightMinCm: pref.heightMinCm,
+          heightMaxCm: pref.heightMaxCm,
+          maritalStatuses: JSON.parse(pref.maritalStatuses) as string[],
+          otherExpectations: pref.otherExpectations,
+        }
+      : null,
+    isPremium: Boolean(
+      row.planId && (!row.membershipExpiresAt || row.membershipExpiresAt > now),
+    ),
+    photoUrl: row.primaryPhotoId ? `/api/public/photos/${row.primaryPhotoId}` : null,
+  };
+}
+
+/**
+ * Serves an approved photo ONLY for active, opted-in public showcase profiles.
+ */
+export function readPublicShowcasePhoto(
+  _principal: Principal,
+  photoId: string,
+  options: { filesDir?: string; db?: AppDb } = {},
+): { bytes: Buffer; contentType: string } {
+  const db = options.db ?? getDbConnection().db;
+  const row = db
+    .select({
+      photo: photos,
+      isMatchable: profiles.isMatchable,
+      showcasePublic: profiles.showcasePublic,
+      deletedAt: profiles.deletedAt,
+      pausedAt: profiles.pausedAt,
+      caseState: cases.state,
+    })
+    .from(photos)
+    .innerJoin(profiles, eq(photos.profileId, profiles.id))
+    .innerJoin(cases, eq(cases.id, profiles.currentCaseId))
+    .where(and(eq(photos.id, photoId), isNull(photos.deletedAt)))
+    .get();
+
+  if (
+    !row ||
+    row.photo.moderationStatus !== "approved" ||
+    row.isMatchable !== 1 ||
+    row.showcasePublic !== 1 ||
+    row.deletedAt !== null ||
+    row.pausedAt !== null ||
+    !PUBLIC_ACTIVE_STATES.includes(row.caseState)
+  ) {
+    throw new NotFoundError("Photo not found");
+  }
+
+  const variants = JSON.parse(row.photo.variants) as {
+    webp: { fileKey: string; wrappedDekHex: string };
+  };
+  const bytes = readAndDecryptFile(
+    variants.webp.fileKey,
+    Buffer.from(variants.webp.wrappedDekHex, "hex"),
+    options.filesDir,
+  );
+  return { bytes, contentType: "image/webp" };
 }
 
 export function submitEventEnquiry(

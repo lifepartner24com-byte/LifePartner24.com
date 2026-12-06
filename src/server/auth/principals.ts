@@ -9,7 +9,6 @@ import {
 } from "@/server/dal";
 import { verifyCsrfToken, verifyOriginAndHost } from "@/server/security/csrf";
 import { generateId, hmacKeyedHash } from "@/server/services/crypto";
-import { verifyCloudflareAccessJwt } from "./accessJwt";
 import {
   MEMBER_COOKIE_NAME,
   parseCookieValue,
@@ -17,7 +16,6 @@ import {
 } from "./cookies";
 
 export function extractClientIp(req: Request): string {
-  // Trust CF-Connecting-IP only because origin listens on 127.0.0.1 via cloudflared
   const cfIp = req.headers.get("cf-connecting-ip");
   if (cfIp) return cfIp.trim();
   const xff = req.headers.get("x-forwarded-for");
@@ -62,15 +60,23 @@ export function buildAnonymousPrincipal(req: Request): AnonymousPrincipal {
   };
 }
 
+export function getAllowedOrigins(): string[] {
+  const env = getEnv();
+  return [
+    env.PUBLIC_ORIGIN,
+    `http://127.0.0.1:${env.APP_PORT}`,
+    `http://localhost:${env.APP_PORT}`,
+  ];
+}
+
 export function requireMemberPrincipal(
   req: Request,
   options: { checkCsrf?: boolean } = {},
 ): { principal: MemberPrincipal; csrfSecret: Buffer } {
-  const env = getEnv();
   const anon = buildAnonymousPrincipal(req);
   const rawToken = parseCookieValue(req, MEMBER_COOKIE_NAME);
   if (!rawToken) {
-    throw new UnauthorizedError("Member authentication required");
+    throw new UnauthorizedError("User authentication required");
   }
 
   const found = lookupMemberSession(anon, rawToken);
@@ -79,7 +85,7 @@ export function requireMemberPrincipal(
   }
 
   if (options.checkCsrf ?? req.method !== "GET") {
-    const originCheck = verifyOriginAndHost(req, [env.PUBLIC_ORIGIN, `http://127.0.0.1:${env.APP_PORT}`, `http://localhost:${env.APP_PORT}`]);
+    const originCheck = verifyOriginAndHost(req, getAllowedOrigins());
     if (!originCheck.ok) {
       throw new UnauthorizedError(originCheck.reason);
     }
@@ -96,24 +102,19 @@ export async function requireStaffPrincipal(
   req: Request,
   options: { checkCsrf?: boolean } = {},
 ): Promise<{ principal: StaffPrincipal; csrfSecret: Buffer }> {
-  const env = getEnv();
   const anon = buildAnonymousPrincipal(req);
-  const accessIdentity = await verifyCloudflareAccessJwt(req);
-
   const rawToken = parseCookieValue(req, STAFF_COOKIE_NAME);
   if (!rawToken) {
-    throw new UnauthorizedError("Staff authentication required");
+    throw new UnauthorizedError("Administrator authentication required");
   }
 
-  const found = lookupStaffSession(anon, rawToken, {
-    expectedAccessSub: accessIdentity.sub,
-  });
+  const found = lookupStaffSession(anon, rawToken);
   if (!found) {
-    throw new UnauthorizedError("Staff session expired or invalid");
+    throw new UnauthorizedError("Administrator session expired or invalid");
   }
 
   if (options.checkCsrf ?? req.method !== "GET") {
-    const originCheck = verifyOriginAndHost(req, [env.DESK_ORIGIN, `http://127.0.0.1:${env.APP_PORT}`, `http://localhost:${env.APP_PORT}`]);
+    const originCheck = verifyOriginAndHost(req, getAllowedOrigins());
     if (!originCheck.ok) {
       throw new UnauthorizedError(originCheck.reason);
     }

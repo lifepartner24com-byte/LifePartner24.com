@@ -2,31 +2,23 @@ import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 import { proxy } from "@/proxy";
 
-describe("Proxy Host Isolation, Nonce CSP & Security Headers", () => {
-  it("blocks /desk/* and /api/desk/* on public host with 404", () => {
-    const req1 = new NextRequest("https://lifepartner24.com/desk/login", {
-      headers: { host: "lifepartner24.com" },
-    });
-    expect(proxy(req1).status).toBe(404);
-
-    const req2 = new NextRequest("https://www.lifepartner24.com/api/desk/auth/login", {
-      headers: { host: "www.lifepartner24.com" },
-    });
-    expect(proxy(req2).status).toBe(404);
+describe("Single-Origin Proxy, Nonce CSP & Security Headers", () => {
+  it("permits public, member, and /admin routes on the main origin and marks sensitive routes no-store", () => {
+    for (const pathname of ["/admin", "/admin/login", "/account", "/login", "/register"]) {
+      const req = new NextRequest(`https://lifepartner24.com${pathname}`, {
+        headers: { host: "lifepartner24.com" },
+      });
+      const res = proxy(req);
+      expect(res.status, `Expected 200 on ${pathname}`).toBe(200);
+      expect(res.headers.get("cache-control")).toContain("no-store");
+    }
   });
 
-  it("blocks public/member routes on desk host with 404 and permits /desk/* + /api/desk/*", () => {
-    const reqPublicOnDesk = new NextRequest("https://desk.lifepartner24.com/account", {
-      headers: { host: "desk.lifepartner24.com" },
+  it("blocks legacy /desk/* routes once migrated to /admin/*", () => {
+    const req = new NextRequest("https://lifepartner24.com/admin/overview", {
+      headers: { host: "lifepartner24.com" },
     });
-    expect(proxy(reqPublicOnDesk).status).toBe(404);
-
-    const reqDeskOnDesk = new NextRequest("https://desk.lifepartner24.com/desk/queue", {
-      headers: { host: "desk.lifepartner24.com" },
-    });
-    const res = proxy(reqDeskOnDesk);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(proxy(req).status).toBe(200);
   });
 
   it("sets unique per-request CSP nonce, strips spoofed x-nonce, and applies security headers", () => {

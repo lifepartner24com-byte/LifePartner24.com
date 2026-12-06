@@ -38,7 +38,6 @@ const envSchema = z
     FIELD_KEYS: fieldKeysSchema,
     FILE_KEK: hexKey64Schema,
     HMAC_PEPPER: hexKey64Schema,
-    OTP_HMAC_KEY: hexKey64Schema,
     URL_SIGNING_KEY: hexKey64Schema,
     BACKUP_KEY: hexKey64Schema,
 
@@ -52,9 +51,12 @@ const envSchema = z
     SMS_API_KEY: z.string().optional(),
     SMS_SENDER_ID: z.string().optional(),
 
-    EMAIL_PROVIDER: z.enum(["console", "ses", "zeptomail", "resend"]).default("console"),
-    EMAIL_FROM: z.string().email().default("noreply@lifepartner24.com"),
-    EMAIL_API_KEY: z.string().optional(),
+    EMAIL_PROVIDER: z.enum(["console", "smtp"]).default("console"),
+    EMAIL_FROM: z.string().min(3).default("Lifepartner24 <lifepartner.com@gmail.com>"),
+    SMTP_HOST: z.string().optional(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASS: z.string().optional(),
 
     ENABLE_AI_BIO_HELPER: z
       .enum(["true", "false"])
@@ -70,13 +72,6 @@ const envSchema = z
           message: "ALLOW_DEV_HOST_OVERRIDE must be false in production",
         });
       }
-      if (!data.CF_ACCESS_TEAM_DOMAIN || !data.CF_ACCESS_AUD) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["CF_ACCESS_TEAM_DOMAIN"],
-          message: "CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD are required in production",
-        });
-      }
       if (!data.TURNSTILE_SECRET_KEY) {
         ctx.addIssue({
           code: "custom",
@@ -84,11 +79,11 @@ const envSchema = z
           message: "TURNSTILE_SECRET_KEY is required in production",
         });
       }
-      if (data.SMS_PROVIDER === "console") {
+      if (data.EMAIL_PROVIDER !== "smtp" || !data.SMTP_HOST) {
         ctx.addIssue({
           code: "custom",
-          path: ["SMS_PROVIDER"],
-          message: "SMS_PROVIDER cannot be console in production",
+          path: ["EMAIL_PROVIDER"],
+          message: "EMAIL_PROVIDER=smtp with SMTP_HOST is required in production (password reset email)",
         });
       }
     }

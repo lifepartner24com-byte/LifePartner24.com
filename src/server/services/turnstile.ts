@@ -13,9 +13,11 @@ export async function verifyTurnstileToken(
 ): Promise<TurnstileResult> {
   const env = getEnv();
 
+  // Local development without a Turnstile secret: no widget is shown, so accept
+  // the request (honeypot and durable rate limits still apply). Never in production.
   if (env.NODE_ENV !== "production" && !env.TURNSTILE_SECRET_KEY) {
-    if (!token || token === "fail") {
-      return { success: false, errorCodes: ["missing-or-invalid-dev-token"] };
+    if (token === "fail") {
+      return { success: false, errorCodes: ["forced-dev-failure"] };
     }
     return { success: true };
   }

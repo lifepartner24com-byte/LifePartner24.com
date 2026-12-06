@@ -14,7 +14,6 @@ import {
   uploadMemberPhoto,
   ValidationError,
   type MemberPrincipal,
-  type StaffPrincipal,
 } from "@/server/dal";
 import {
   accounts,
@@ -22,13 +21,12 @@ import {
   duplicateFlags,
   introductions,
   profileVisibility,
-  staffUsers,
   suggestions,
 } from "@/server/db/schema";
 import { EicarAwareStubAvScanner } from "@/server/services/avScanner";
 import { generateId } from "@/server/services/crypto";
 import { signFileAccessUrl } from "@/server/services/uploadPipeline";
-import { createTestDbHarness, type TestDbHarness } from "../helpers/test-env";
+import { createTestDbHarness, seedSingleAdmin, type TestDbHarness } from "../helpers/test-env";
 
 let harness: TestDbHarness | null = null;
 
@@ -250,31 +248,12 @@ describe("Upload Pipeline (EXIF Strip, Magic Bytes, PDF CDR, AV, Signed URLs & H
     ).toThrow(UnauthorizedError);
 
     // 7. Only after moderation + mutual consent + photo visibility opt-in can B view A's photo
-    const mmId = generateId();
-    db.insert(staffUsers)
-      .values({
-        id: mmId,
-        username: "mm_mod",
-        displayName: "MM Mod",
-        passwordHash: "hash",
-        mfaEnrolledAt: now,
-        status: "active",
-        createdAt: now,
-        updatedAt: now,
-      })
+    const adminPrincipal = seedSingleAdmin(db);
+    db.update(cases)
+      .set({ assignedMatchmakerId: adminPrincipal.staffId })
+      .where(eq(cases.id, a.caseId))
       .run();
-    const mmPrincipal: StaffPrincipal = {
-      kind: "staff",
-      staffId: mmId,
-      displayName: "MM Mod",
-      roles: ["matchmaker"],
-      sessionId: "s_mm",
-      mfa: true,
-      accessJwtSub: "sub_mm",
-      requestId: generateId(),
-    };
-    db.update(cases).set({ assignedMatchmakerId: mmId }).where(eq(cases.id, a.caseId)).run();
-    moderateMediaItem(mmPrincipal, {
+    moderateMediaItem(adminPrincipal, {
       kind: "photo",
       itemId: uploadA.photoId,
       decision: "approved",

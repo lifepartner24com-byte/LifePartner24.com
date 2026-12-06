@@ -131,7 +131,7 @@ export function MemberPrivacyClient({
             type="button"
             disabled={busy === "export"}
             onClick={() => void requestExport()}
-            className="mt-4 inline-flex min-h-[42px] items-center rounded-xl bg-[var(--ink-primary)] px-4 py-2 text-xs font-semibold text-[var(--bg-surface)] disabled:opacity-50"
+            className="lp-btn lp-btn-primary lp-btn-sm mt-4"
           >
             <BusyButtonContent busy={busy === "export"} idleLabel="Generate Data Export" />
           </button>

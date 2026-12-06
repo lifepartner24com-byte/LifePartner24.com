@@ -23,9 +23,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/contact",
     "/legal/privacy",
     "/legal/terms",
-    "/legal/refunds",
     "/legal/cookies",
-    "/legal/grievance",
   ];
 
   if (nav.about) routes.push("/about");

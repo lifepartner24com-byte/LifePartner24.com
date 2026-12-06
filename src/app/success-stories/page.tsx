@@ -7,19 +7,22 @@ import { listPublishedSuccessStories } from "@/server/dal";
 export const dynamic = "force-dynamic";
 
 export default async function SuccessStoriesPage() {
-  const [{ navVisibility, isMemberSignedIn }, anon] = await Promise.all([
-    loadPublicShellContext(),
-    getSsrAnonymousPrincipal(),
-  ]);
+  const [{ navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken }, anon] =
+    await Promise.all([loadPublicShellContext(), getSsrAnonymousPrincipal()]);
   const stories = listPublishedSuccessStories(anon, "en");
   if (stories.length === 0) {
     notFound();
   }
 
   return (
-    <PublicShell navVisibility={navVisibility} isMemberSignedIn={isMemberSignedIn}>
+    <PublicShell
+      navVisibility={navVisibility}
+      isMemberSignedIn={isMemberSignedIn}
+      isAdminSignedIn={isAdminSignedIn}
+      csrfToken={csrfToken}
+    >
       <div className="space-y-6">
-        <header className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-card)]">
+        <header className="lp-card p-7">
           <h1 className="font-display text-3xl font-semibold">Success Stories</h1>
           <p className="mt-2 text-sm text-[var(--ink-secondary)]">
             Published only with recorded written consent from the families concerned.

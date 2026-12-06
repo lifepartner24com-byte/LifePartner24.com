@@ -43,10 +43,13 @@ export function MemberSessionsClient({
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <header className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
-        <h1 className="font-display text-3xl font-semibold">Active Sessions</h1>
-        <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-          Sign out any device you no longer recognize.
+      <header className="lp-card p-6 sm:p-8">
+        <p className="lp-eyebrow">Security</p>
+        <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
+          Active Sessions
+        </h1>
+        <p className="mt-1 text-sm text-[#69686A]">
+          Review and sign out any device you no longer recognize.
         </p>
       </header>
 
@@ -54,23 +57,23 @@ export function MemberSessionsClient({
         {sessions.map((s) => (
           <li
             key={s.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)]"
+            className="lp-card flex flex-wrap items-center justify-between gap-3 p-5"
           >
             <div className="flex items-start gap-3">
               <MonitorSmartphone
-                className="mt-1 h-5 w-5 text-[var(--accent-gold-text)]"
+                className="mt-1 h-5 w-5 text-[#C6B16D]"
                 aria-hidden="true"
               />
               <div>
-                <p className="text-sm font-semibold">
+                <p className="text-sm font-semibold text-[#303039]">
                   {s.uaSummary}{" "}
                   {s.isCurrent ? (
-                    <span className="ml-1 rounded-full bg-[var(--accent-gold-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-gold-text)]">
+                    <span className="ml-1 rounded-full border border-[#DED1A3] bg-[#F1EFE4] px-2.5 py-0.5 text-[11px] font-medium text-[#303039]">
                       This Device
                     </span>
                   ) : null}
                 </p>
-                <p className="text-xs text-[var(--ink-muted)]">
+                <p className="mt-0.5 text-xs text-[#69686A]">
                   Last active: {formatIstDateTime(s.lastSeenAt)} · Signed in:{" "}
                   {formatIstDateTime(s.createdAt)}
                 </p>
@@ -82,7 +85,7 @@ export function MemberSessionsClient({
                 type="button"
                 disabled={busyId === s.id}
                 onClick={() => void revoke(s.id)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--status-danger)]/40 px-3 py-1.5 text-xs font-semibold text-[var(--status-danger)] hover:bg-red-500/10 disabled:opacity-50"
+                className="lp-btn-quiet border-[#B43C3C]/30 px-3 py-1.5 text-xs text-[#B43C3C] hover:border-[#B43C3C]"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Sign Out</span>

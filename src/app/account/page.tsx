@@ -23,8 +23,9 @@ export default async function MemberDashboardPage() {
       <MemberDashboardClient
         csrfToken={session.csrfToken}
         initialDashboard={dashboard}
+        fullName={summary.fullName}
+        email={summary.email}
         accountPhoneLast4={summary.phoneLast4}
-        emailVerifiedAt={summary.emailVerifiedAt}
       />
     </MemberShell>
   );

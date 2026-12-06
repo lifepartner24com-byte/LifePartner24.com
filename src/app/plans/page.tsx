@@ -8,19 +8,22 @@ import { listPublicPlans } from "@/server/dal";
 export const dynamic = "force-dynamic";
 
 export default async function PlansPage() {
-  const [{ navVisibility, isMemberSignedIn }, anon] = await Promise.all([
-    loadPublicShellContext(),
-    getSsrAnonymousPrincipal(),
-  ]);
+  const [{ navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken }, anon] =
+    await Promise.all([loadPublicShellContext(), getSsrAnonymousPrincipal()]);
   const plans = listPublicPlans(anon);
   if (plans.length === 0) {
     notFound();
   }
 
   return (
-    <PublicShell navVisibility={navVisibility} isMemberSignedIn={isMemberSignedIn}>
+    <PublicShell
+      navVisibility={navVisibility}
+      isMemberSignedIn={isMemberSignedIn}
+      isAdminSignedIn={isAdminSignedIn}
+      csrfToken={csrfToken}
+    >
       <div className="space-y-8">
-        <header className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-card)] sm:p-10">
+        <header className="lp-card p-7 sm:p-10">
           <h1 className="font-display text-3xl font-semibold sm:text-4xl">Membership Plans</h1>
           <p className="mt-2 max-w-2xl text-sm text-[var(--ink-secondary)]">
             Applicable fees are shared only by our registration desk after your verification call.

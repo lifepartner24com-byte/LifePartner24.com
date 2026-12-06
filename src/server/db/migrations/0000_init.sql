@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS rate_limit_counters (
 
 CREATE TABLE IF NOT EXISTS staff_users (
   id TEXT PRIMARY KEY,
-  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (lower(username) = 'lifepartner.com@gmail.com'),
   display_name TEXT NOT NULL,
   email_enc BLOB NULL,
   password_hash TEXT NOT NULL,
@@ -73,9 +73,15 @@ CREATE TABLE IF NOT EXISTS staff_users (
   created_by TEXT NULL REFERENCES staff_users(id),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  last_login_at INTEGER NULL,
-  CHECK (status <> 'active' OR mfa_enrolled_at IS NOT NULL)
+  last_login_at INTEGER NULL
 );
+
+CREATE TRIGGER IF NOT EXISTS trg_single_admin_only
+BEFORE INSERT ON staff_users
+WHEN (SELECT count(*) FROM staff_users) >= 1
+BEGIN
+  SELECT RAISE(ABORT, 'Only one administrator account is permitted');
+END;
 
 CREATE TABLE IF NOT EXISTS roles (
   id TEXT PRIMARY KEY,
@@ -221,7 +227,7 @@ CREATE TABLE IF NOT EXISTS consent_records (
   id TEXT PRIMARY KEY,
   profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   case_id TEXT NULL REFERENCES cases(id),
-  consent_type TEXT NOT NULL CHECK (consent_type IN ('listing','cat_religion','cat_caste','cat_horoscope','cat_photos','cat_income','cat_family','share_details','call_recording','marketing')),
+  consent_type TEXT NOT NULL CHECK (consent_type IN ('listing','cat_religion','cat_caste','cat_horoscope','cat_photos','cat_income','cat_family','share_details','call_recording','marketing','public_showcase')),
   scope_ref TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL CHECK (status IN ('granted','withdrawn')),
   given_by TEXT NOT NULL CHECK (given_by IN ('subject','submitter')),
@@ -278,13 +284,11 @@ CREATE TABLE IF NOT EXISTS payment_ledger_entries (
   amount_override_reason TEXT NULL,
   CHECK (mode = 'cash' OR transaction_ref IS NOT NULL),
   CHECK (transaction_ref IS NULL OR (transaction_ref NOT GLOB '*[^A-Za-z0-9]*' AND length(transaction_ref) BETWEEN 6 AND 30)),
-  CHECK (verified_by IS NULL OR verified_by <> recorded_by),
   CHECK (status = 'voided' OR ((status = 'verified') = (verified_by IS NOT NULL))),
   CHECK (notes IS NULL OR (replace(replace(replace(notes,' ',''),'-',''),'.','') NOT GLOB '*@*' AND replace(replace(replace(notes,' ',''),'-',''),'.','') NOT GLOB '*[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*')),
   CHECK (void_reason IS NULL OR (replace(replace(replace(void_reason,' ',''),'-',''),'.','') NOT GLOB '*@*' AND replace(replace(replace(void_reason,' ',''),'-',''),'.','') NOT GLOB '*[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*')),
   CHECK (amount_override_reason IS NULL OR (replace(replace(replace(amount_override_reason,' ',''),'-',''),'.','') NOT GLOB '*@*' AND replace(replace(replace(amount_override_reason,' ',''),'-',''),'.','') NOT GLOB '*[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*')),
-  CHECK (status <> 'voided' OR (void_reason IS NOT NULL AND length(trim(void_reason)) > 0 AND voided_by IS NOT NULL)),
-  CHECK (status <> 'voided' OR void_verified_by IS NULL OR void_verified_by <> voided_by)
+  CHECK (status <> 'voided' OR (void_reason IS NOT NULL AND length(trim(void_reason)) > 0 AND voided_by IS NOT NULL))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_ledger_ref ON payment_ledger_entries(mode, transaction_ref) WHERE transaction_ref IS NOT NULL AND status <> 'voided';
 CREATE INDEX IF NOT EXISTS ix_ledger_case ON payment_ledger_entries(case_id, status);
@@ -323,11 +327,9 @@ CREATE TABLE IF NOT EXISTS refunds (
   void_verified_by TEXT NULL REFERENCES staff_users(id),
   void_verified_at INTEGER NULL,
   credit_note_no TEXT NULL UNIQUE,
-  CHECK (verified_by IS NULL OR verified_by <> recorded_by),
   CHECK (replace(replace(replace(reason,' ',''),'-',''),'.','') NOT GLOB '*@*' AND replace(replace(replace(reason,' ',''),'-',''),'.','') NOT GLOB '*[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*'),
   CHECK (void_reason IS NULL OR (replace(replace(replace(void_reason,' ',''),'-',''),'.','') NOT GLOB '*@*' AND replace(replace(replace(void_reason,' ',''),'-',''),'.','') NOT GLOB '*[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*')),
-  CHECK (status <> 'voided' OR (void_reason IS NOT NULL AND length(trim(void_reason)) > 0 AND voided_by IS NOT NULL)),
-  CHECK (status <> 'voided' OR void_verified_by IS NULL OR void_verified_by <> voided_by)
+  CHECK (status <> 'voided' OR (void_reason IS NOT NULL AND length(trim(void_reason)) > 0 AND voided_by IS NOT NULL))
 );
 
 CREATE TABLE IF NOT EXISTS risk_flags (
@@ -430,9 +432,8 @@ BEGIN
       NEW.void_reason IS NULL OR length(trim(NEW.void_reason)) = 0
       OR NEW.voided_by IS NULL
       OR NEW.void_verified_by IS NULL
-      OR NEW.void_verified_by = NEW.voided_by
     )
-    THEN RAISE(ABORT, 'voiding a verified ledger entry requires void_reason and second-person void_verified_by')
+    THEN RAISE(ABORT, 'voiding a verified ledger entry requires void_reason and void_verified_by')
   END;
 END;
 
@@ -454,8 +455,7 @@ BEGIN
       NEW.void_reason IS NULL OR length(trim(NEW.void_reason)) = 0
       OR NEW.voided_by IS NULL
       OR NEW.void_verified_by IS NULL
-      OR NEW.void_verified_by = NEW.voided_by
     )
-    THEN RAISE(ABORT, 'voiding a verified refund requires void_reason and second-person void_verified_by')
+    THEN RAISE(ABORT, 'voiding a verified refund requires void_reason and void_verified_by')
   END;
 END;

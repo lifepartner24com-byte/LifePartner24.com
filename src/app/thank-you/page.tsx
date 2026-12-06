@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
-import { FraudNoticeCard, PublicShell } from "@/components/SiteChrome";
+import { PublicShell } from "@/components/SiteChrome";
 import { loadPublicShellContext } from "@/lib/publicShell";
 
 export const dynamic = "force-dynamic";
@@ -10,23 +10,26 @@ export default async function ThankYouPage({
 }: {
   searchParams: Promise<{ type?: string; ref?: string }>;
 }) {
-  const [{ navVisibility, isMemberSignedIn }, query] = await Promise.all([
-    loadPublicShellContext(),
-    searchParams,
-  ]);
+  const [{ navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken }, query] =
+    await Promise.all([loadPublicShellContext(), searchParams]);
   const isEvent = query.type === "event";
   const isIntake = query.type === "intake";
 
   return (
-    <PublicShell navVisibility={navVisibility} isMemberSignedIn={isMemberSignedIn}>
-      <section className="mx-auto max-w-2xl rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center shadow-[var(--shadow-card)] sm:p-10">
+    <PublicShell
+      navVisibility={navVisibility}
+      isMemberSignedIn={isMemberSignedIn}
+      isAdminSignedIn={isAdminSignedIn}
+      csrfToken={csrfToken}
+    >
+      <section className="lp-card mx-auto max-w-xl p-8 text-center sm:p-10">
         <CheckCircle2
           className="mx-auto h-12 w-12 text-[var(--status-success)]"
           aria-hidden="true"
         />
-        <h1 className="mt-4 font-display text-3xl font-semibold">
+        <h1 className="mt-4 !text-3xl">
           {isIntake
-            ? "Stage 1 Registration Received"
+            ? "Profile Registration Received"
             : isEvent
               ? "Event Management Enquiry Received"
               : "Message Received"}
@@ -38,27 +41,17 @@ export default async function ThankYouPage({
         ) : null}
         <p className="mt-4 text-sm text-[var(--ink-secondary)]">
           {isIntake
-            ? "Our registration desk will call the registered phone number during office hours to verify details and consent."
-            : "Thank you for contacting Lifepartner24. Our Hyderabad desk will review your submission and follow up."}
+            ? "Our team will call your registered mobile number during office hours to verify details, confirm consent, and explain membership options."
+            : "Thank you for contacting Lifepartner24. Our Hyderabad team will review your submission and follow up."}
         </p>
 
-        <div className="mt-6 text-left">
-          <FraudNoticeCard compact />
-        </div>
-
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <div className="mt-7 flex flex-wrap justify-center gap-3">
           {isMemberSignedIn ? (
-            <Link
-              href="/account"
-              className="inline-flex min-h-[42px] items-center rounded-xl bg-[var(--ink-primary)] px-5 py-2 text-sm font-semibold text-[var(--bg-surface)]"
-            >
+            <Link href="/account" className="lp-btn lp-btn-primary lp-btn-sm">
               Go to My Account
             </Link>
           ) : null}
-          <Link
-            href="/"
-            className="inline-flex min-h-[42px] items-center rounded-xl border border-[var(--border-subtle)] px-5 py-2 text-sm font-semibold"
-          >
+          <Link href="/" className="lp-btn lp-btn-secondary lp-btn-sm">
             Back to Home
           </Link>
         </div>

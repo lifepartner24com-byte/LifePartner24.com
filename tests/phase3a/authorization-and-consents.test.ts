@@ -13,12 +13,11 @@ import {
   transitionCaseState,
   verifyAuditChain,
   type MemberPrincipal,
-  type RoleKey,
   type StaffPrincipal,
 } from "@/server/dal";
-import { accounts, riskFlags, staffAlerts, staffUsers } from "@/server/db/schema";
+import { accounts, riskFlags, staffAlerts } from "@/server/db/schema";
 import { encryptField, generateId } from "@/server/services/crypto";
-import { createTestDbHarness, type TestDbHarness } from "../helpers/test-env";
+import { createTestDbHarness, seedSingleAdmin, type TestDbHarness } from "../helpers/test-env";
 
 let harness: TestDbHarness | null = null;
 
@@ -26,33 +25,6 @@ afterEach(() => {
   harness?.cleanup();
   harness = null;
 });
-
-function seedStaff(db: TestDbHarness["conn"]["db"], roles: RoleKey[]): StaffPrincipal {
-  const id = generateId();
-  const now = Date.now();
-  db.insert(staffUsers)
-    .values({
-      id,
-      username: `u_${id}`,
-      displayName: `Staff ${roles.join("+")}`,
-      passwordHash: "hash",
-      mfaEnrolledAt: now,
-      status: "active",
-      createdAt: now,
-      updatedAt: now,
-    })
-    .run();
-  return {
-    kind: "staff",
-    staffId: id,
-    displayName: `Staff ${roles.join("+")}`,
-    roles,
-    sessionId: `sess_${id}`,
-    mfa: true,
-    accessJwtSub: `sub_${id}`,
-    requestId: generateId(),
-  };
-}
 
 function seedMember(db: TestDbHarness["conn"]["db"]): MemberPrincipal {
   const id = generateId();
@@ -67,18 +39,15 @@ function seedMember(db: TestDbHarness["conn"]["db"]): MemberPrincipal {
       updatedAt: now,
     })
     .run();
-  return { kind: "member", accountId: id, sessionId: `ms_${id}`, requestId: generateId() };
+  return { kind: "member", accountId: id, sessionId: `sess_${id}`, requestId: generateId() };
 }
 
 describe("P01-P45 Authorization Negative Tests & Consent Register", () => {
-  it("enforces role boundaries (Desk denied P06, Matchmaker denied P07, unassigned denied, member denied)", () => {
+  it("permits operational access for single Admin while denying P37/P45 and member principals", () => {
     harness = createTestDbHarness();
     const db = harness.conn.db;
     const member = seedMember(db);
-    const desk = seedStaff(db, ["registration_desk"]);
-    const mm = seedStaff(db, ["matchmaker"]);
-    const accountsStaff = seedStaff(db, ["accounts"]);
-    const admin = seedStaff(db, ["admin"]);
+    const admin = seedSingleAdmin(db);
 
     const created = submitStage1Case(member, {
       relationship: "daughter",
@@ -97,48 +66,33 @@ describe("P01-P45 Authorization Negative Tests & Consent Register", () => {
       db,
     });
 
-    // Queue shows masked first name for Desk, denied for Matchmaker & Accounts
-    const q = listDeskQueue(desk, { db });
-    expect(q.some((item) => item.caseId === created.caseId && item.subjectFirstName === "Kavya")).toBe(true);
-    expect(() => listDeskQueue(mm, { db })).toThrow(ForbiddenError);
-    expect(() => listDeskQueue(accountsStaff, { db })).toThrow(ForbiddenError);
+    const q = listDeskQueue(admin, { db });
+    expect(q.some((item) => item.caseId === created.caseId && item.subjectFirstName === "Kavya")).toBe(
+      true,
+    );
 
-    // Desk cannot reveal phone BEFORE self-assignment; succeeds AFTER self-assignment
-    expect(() => revealCasePhone(desk, created.caseId, { db })).toThrow(ForbiddenError);
-    selfAssignCase(desk, created.caseId, { db });
-    expect(revealCasePhone(desk, created.caseId, { db }).phoneE164).toBe("+919291456431");
+    selfAssignCase(admin, created.caseId, { db });
+    expect(revealCasePhone(admin, created.caseId, { db }).phoneE164).toBe("+919291456431");
 
-    // Approved change 3: Desk is DENIED P06 (full Stage 2 profile) even on assigned case!
-    expect(() => getStaffCaseFullProfile(desk, created.caseId, { db })).toThrow(ForbiddenError);
-
-    // Matchmaker cannot self-assign before Stage2Received
-    expect(() => selfAssignCase(mm, created.caseId, { db })).toThrow(ForbiddenError);
-
-    // Admin can view full profile (logged + watermarked)
     const fullView = getStaffCaseFullProfile(admin, created.caseId, { db });
     expect(fullView.watermark).toContain(admin.displayName);
 
-    // Accounts cannot view Stage 1 / Stage 2 / phone reveal
-    expect(() => revealCasePhone(accountsStaff, created.caseId, { db })).toThrow(ForbiddenError);
-    expect(() => getStaffCaseFullProfile(accountsStaff, created.caseId, { db })).toThrow(ForbiddenError);
-
-    // Approved change 3: Matchmaker is DENIED P07 (phone reveal) even if assigned
-    expect(() =>
-      assertStaffPermission(mm, "P07", { assignedMatchmakerId: mm.staffId }),
-    ).toThrow(ForbiddenError);
-
-    // Bulk export P45 is denied to ALL roles including admin
+    // Prohibited admin capabilities: staff provisioning (P37) & bulk export (P45) remain denied
+    expect(() => assertStaffPermission(admin, "P37")).toThrow(ForbiddenError);
     expect(() => assertStaffPermission(admin, "P45")).toThrow(ForbiddenError);
+
+    // Regular member principal is denied all admin permissions
     expect(() => assertStaffPermission(member as unknown as StaffPrincipal, "P01")).toThrow(
       ForbiddenError,
     );
+    expect(() => listDeskQueue(member as unknown as StaffPrincipal, { db })).toThrow(ForbiddenError);
   });
 
-  it("records called_different_number and auto-flags same-number subject consent for desk-lead review", () => {
+  it("records called_different_number and auto-flags same-number subject consent for review", () => {
     harness = createTestDbHarness();
     const db = harness.conn.db;
     const member = seedMember(db);
-    const desk = seedStaff(db, ["registration_desk"]);
+    const admin = seedSingleAdmin(db);
 
     const created = submitStage1Case(member, {
       relationship: "son",
@@ -156,20 +110,19 @@ describe("P01-P45 Authorization Negative Tests & Consent Register", () => {
       },
       db,
     });
-    selfAssignCase(desk, created.caseId, { db });
+    selfAssignCase(admin, created.caseId, { db });
 
-    const { callLogId } = logCallAttempt(desk, {
+    const { callLogId } = logCallAttempt(admin, {
       caseId: created.caseId,
       calledParty: "subject",
-      calledDifferentNumber: false, // SAME number as submitter!
+      calledDifferentNumber: false,
       outcome: "reached",
       recordingNoticeGiven: true,
       recordingConsent: "not_recorded",
       db,
     });
 
-    // Move DeskCallPending -> Called (T04)
-    const t04 = transitionCaseState(desk, {
+    const t04 = transitionCaseState(admin, {
       caseId: created.caseId,
       transitionId: "T04",
       toState: "Called",
@@ -180,7 +133,7 @@ describe("P01-P45 Authorization Negative Tests & Consent Register", () => {
 
     // Cannot move to ConsentVerified without subject listing consent
     expect(() =>
-      transitionCaseState(desk, {
+      transitionCaseState(admin, {
         caseId: created.caseId,
         transitionId: "T07",
         toState: "ConsentVerified",
@@ -212,8 +165,8 @@ describe("P01-P45 Authorization Negative Tests & Consent Register", () => {
       }),
     ).toThrow(ForbiddenError);
 
-    // Desk records subject listing consent with calledDifferentNumber=false -> flags desk_lead_review!
-    const consentRes = recordConsent(desk, {
+    // Same-number third-party listing consent flags review alert
+    const consentRes = recordConsent(admin, {
       profileId: created.profileId,
       caseId: created.caseId,
       consentType: "listing",
@@ -235,8 +188,7 @@ describe("P01-P45 Authorization Negative Tests & Consent Register", () => {
       true,
     );
 
-    // Now T07 -> ConsentVerified succeeds
-    const t07 = transitionCaseState(desk, {
+    const t07 = transitionCaseState(admin, {
       caseId: created.caseId,
       transitionId: "T07",
       toState: "ConsentVerified",
@@ -252,6 +204,6 @@ describe("P01-P45 Authorization Negative Tests & Consent Register", () => {
       db,
     });
     expect(t07.state).toBe("ConsentVerified");
-    expect(verifyAuditChain(desk, db).valid).toBe(true);
+    expect(verifyAuditChain(admin, db).valid).toBe(true);
   });
 });

@@ -26,10 +26,6 @@ export function ContactFormClient() {
       setError("Please confirm that we may contact you regarding this message.");
       return;
     }
-    if (!turnstileToken) {
-      setError("Please complete the verification check.");
-      return;
-    }
 
     setBusy(true);
     try {
@@ -57,14 +53,14 @@ export function ContactFormClient() {
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)] sm:p-8"
+      className="lp-card space-y-4 p-6 sm:p-8"
       noValidate={false}
     >
-      <h2 className="font-display text-2xl font-semibold">Send a Message</h2>
+      <h2>Send a Message</h2>
       {error ? (
         <div
           role="alert"
-          className="rounded-xl border border-[var(--status-danger)]/40 bg-red-500/10 p-3 text-sm text-[var(--status-danger)]"
+          className="lp-alert-error"
         >
           {error}
         </div>
@@ -86,7 +82,7 @@ export function ContactFormClient() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm font-medium">
+        <label className="lp-label">
           Full Name *
           <input
             type="text"
@@ -96,11 +92,11 @@ export function ContactFormClient() {
             autoComplete="name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="lp-input"
           />
         </label>
 
-        <label className="block text-sm font-medium">
+        <label className="lp-label">
           Mobile Number (India) *
           <input
             type="tel"
@@ -110,30 +106,30 @@ export function ContactFormClient() {
             placeholder="98765 43210"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="lp-input"
           />
         </label>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm font-medium">
+        <label className="lp-label">
           Email (optional)
           <input
             type="email"
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="lp-input"
           />
         </label>
 
-        <label className="block text-sm font-medium">
+        <label className="lp-label">
           Topic *
           <select
             required
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="lp-input"
           >
             <option value="Matrimony registration enquiry">Matrimony registration enquiry</option>
             <option value="Registration desk callback help">Registration desk callback help</option>
@@ -144,7 +140,7 @@ export function ContactFormClient() {
         </label>
       </div>
 
-      <label className="block text-sm font-medium">
+      <label className="lp-label">
         Message *
         <textarea
           required
@@ -153,7 +149,7 @@ export function ContactFormClient() {
           rows={4}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+          className="lp-input"
           placeholder="How can our Hyderabad desk help you?"
         />
       </label>
@@ -177,7 +173,7 @@ export function ContactFormClient() {
       <button
         type="submit"
         disabled={busy}
-        className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-2.5 text-sm font-semibold text-[var(--bg-surface)] hover:opacity-90 disabled:opacity-50 sm:w-auto"
+        className="lp-btn lp-btn-primary w-full sm:w-auto"
       >
         <BusyButtonContent busy={busy} idleLabel="Send Message" busyLabel="Sending..." />
       </button>
@@ -205,10 +201,6 @@ export function EventEnquiryFormClient() {
     setError(null);
     if (!consentAccepted) {
       setError("Please confirm that we may contact you regarding this event enquiry.");
-      return;
-    }
-    if (!turnstileToken) {
-      setError("Please complete the verification check.");
       return;
     }
 
@@ -240,13 +232,13 @@ export function EventEnquiryFormClient() {
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)] sm:p-8"
+      className="lp-card space-y-4 p-6 sm:p-8"
     >
-      <h2 className="font-display text-2xl font-semibold">Request an Event Management Callback</h2>
+      <h2>Request an Event Management Callback</h2>
       {error ? (
         <div
           role="alert"
-          className="rounded-xl border border-[var(--status-danger)]/40 bg-red-500/10 p-3 text-sm text-[var(--status-danger)]"
+          className="lp-alert-error"
         >
           {error}
         </div>
@@ -267,7 +259,7 @@ export function EventEnquiryFormClient() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm font-medium">
+        <label className="lp-label">
           Your Name *
           <input
             type="text"
@@ -277,11 +269,11 @@ export function EventEnquiryFormClient() {
             autoComplete="name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="lp-input"
           />
         </label>
 
-        <label className="block text-sm font-medium">
+        <label className="lp-label">
           Mobile Number (India) *
           <input
             type="tel"
@@ -291,13 +283,13 @@ export function EventEnquiryFormClient() {
             placeholder="98765 43210"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="lp-input"
           />
         </label>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <label className="block text-sm font-medium">
+        <label className="lp-label">
           Event Type *
           <input
             type="text"
@@ -307,44 +299,44 @@ export function EventEnquiryFormClient() {
             placeholder="e.g., Engagement, Wedding reception, Family function"
             value={eventType}
             onChange={(e) => setEventType(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="lp-input"
           />
         </label>
 
-        <label className="block text-sm font-medium">
+        <label className="lp-label">
           Approximate Date
           <input
             type="date"
             value={eventDate}
             onChange={(e) => setEventDate(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="lp-input"
           />
         </label>
 
-        <label className="block text-sm font-medium">
+        <label className="lp-label">
           City
           <input
             type="text"
             maxLength={100}
             value={city}
             onChange={(e) => setCity(e.target.value)}
-            className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+            className="lp-input"
           />
         </label>
       </div>
 
-      <label className="block text-sm font-medium">
+      <label className="lp-label">
         Email (optional)
         <input
           type="email"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+          className="lp-input"
         />
       </label>
 
-      <label className="block text-sm font-medium">
+      <label className="lp-label">
         Requirements & Venue / Guest Notes *
         <textarea
           required
@@ -353,7 +345,7 @@ export function EventEnquiryFormClient() {
           rows={4}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          className="mt-1.5 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm"
+          className="lp-input"
           placeholder="Tell us the approximate guest count, preferred dates, and arrangements needed."
         />
       </label>
@@ -377,7 +369,7 @@ export function EventEnquiryFormClient() {
       <button
         type="submit"
         disabled={busy}
-        className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[var(--ink-primary)] px-6 py-2.5 text-sm font-semibold text-[var(--bg-surface)] hover:opacity-90 disabled:opacity-50 sm:w-auto"
+        className="lp-btn lp-btn-primary w-full sm:w-auto"
       >
         <BusyButtonContent busy={busy} idleLabel="Submit Enquiry" busyLabel="Submitting..." />
       </button>

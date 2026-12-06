@@ -37,10 +37,14 @@ export function Stage2BiodataClient({
   const router = useRouter();
   const { pushToast } = useAppShell();
   const [heightCm, setHeightCm] = useState(detail.profile.heightCm?.toString() ?? "165");
-  const [diet, setDiet] = useState(detail.profile.diet ?? "vegetarian");
+  const [diet, setDiet] = useState(detail.profile.diet ?? "veg");
   const [smoke, setSmoke] = useState(detail.profile.smoke ?? "no");
   const [drink, setDrink] = useState(detail.profile.drink ?? "no");
   const [motherTongueId, setMotherTongueId] = useState(detail.profile.motherTongueId ?? "lang_te");
+  const [religionId, setReligionId] = useState(detail.profile.religionId ?? "rel_hindu");
+  const [casteId, setCasteId] = useState(detail.profile.casteId ?? "");
+  const [denominationId, setDenominationId] = useState(detail.profile.denominationId ?? "");
+  const [communityOther, setCommunityOther] = useState(detail.profile.communityOther ?? "");
   const [educationSummary, setEducationSummary] = useState(detail.profile.educationSummary ?? "");
   const [occupationSummary, setOccupationSummary] = useState(detail.profile.occupationSummary ?? "");
   const [fullName, setFullName] = useState(detail.biodata?.fullName ?? detail.profile.subjectName);
@@ -61,13 +65,31 @@ export function Stage2BiodataClient({
 
   const [ageMin, setAgeMin] = useState(detail.preferences?.ageMin?.toString() ?? "22");
   const [ageMax, setAgeMax] = useState(detail.preferences?.ageMax?.toString() ?? "32");
+  const [prefReligionId, setPrefReligionId] = useState(
+    detail.preferences?.religionIds?.[0] ?? "",
+  );
+  const [prefCasteId, setPrefCasteId] = useState(detail.preferences?.casteIds?.[0] ?? "");
+  const [prefDenominationId, setPrefDenominationId] = useState(
+    detail.preferences?.denominationIds?.[0] ?? "",
+  );
   const [otherExpectations, setOtherExpectations] = useState(
     detail.preferences?.otherExpectations ?? "",
+  );
+
+  const religions = lookups.religion ?? [];
+  const profileCastes = (lookups.caste ?? []).filter((c) => c.parentId === religionId);
+  const profileDenominations = (lookups.denomination ?? []).filter(
+    (d) => d.parentId === religionId,
+  );
+  const prefCastes = (lookups.caste ?? []).filter((c) => c.parentId === prefReligionId);
+  const prefDenominations = (lookups.denomination ?? []).filter(
+    (d) => d.parentId === prefReligionId,
   );
 
   const [visibility, setVisibility] = useState<Record<VisibilityGroup, VisibilityLevel>>(
     detail.visibility,
   );
+  const [showcasePublic, setShowcasePublic] = useState(Boolean(detail.profile.showcasePublic));
   const [consents, setConsents] = useState<Record<string, boolean>>({
     cat_religion: Boolean(detail.consents.cat_religion),
     cat_caste: Boolean(detail.consents.cat_caste),
@@ -104,6 +126,10 @@ export function Stage2BiodataClient({
           smoke,
           drink,
           motherTongueId,
+          religionId,
+          casteId: casteId || null,
+          denominationId: denominationId || null,
+          communityOther: communityOther.trim() || null,
           educationSummary,
           occupationSummary,
           fullName,
@@ -122,9 +148,13 @@ export function Stage2BiodataClient({
             ageMin: Number(ageMin),
             ageMax: Number(ageMax),
             maritalStatuses: detail.preferences?.maritalStatuses ?? ["never_married"],
+            religionIds: prefReligionId ? [prefReligionId] : [],
+            casteIds: prefCasteId ? [prefCasteId] : [],
+            denominationIds: prefDenominationId ? [prefDenominationId] : [],
             otherExpectations: otherExpectations || null,
           },
           visibility,
+          showcasePublic,
           grantCategoryConsents,
           submitForReview,
           expectedCaseVersion: detail.caseInfo?.version,
@@ -299,9 +329,11 @@ export function Stage2BiodataClient({
                 onChange={(e) => setDiet(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
               >
-                <option value="vegetarian">Vegetarian</option>
-                <option value="non_vegetarian">Non-Vegetarian</option>
+                <option value="veg">Vegetarian</option>
+                <option value="non_veg">Non-Vegetarian</option>
                 <option value="eggetarian">Eggetarian</option>
+                <option value="vegan">Vegan</option>
+                <option value="jain">Jain</option>
               </select>
             </label>
             <label className="block text-sm font-medium">
@@ -409,7 +441,89 @@ export function Stage2BiodataClient({
             </label>
           </div>
 
-          {detail.profile.religionId === "rel_hindu" ? (
+          <div className="grid gap-4 sm:grid-cols-2 pt-2">
+            <label className="block text-sm font-medium">
+              Religion *
+              <select
+                value={religionId}
+                onChange={(e) => {
+                  setReligionId(e.target.value);
+                  setCasteId("");
+                  setDenominationId("");
+                }}
+                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+              >
+                {religions.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.labelEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {profileCastes.length > 0 ? (
+              <label className="block text-sm font-medium">
+                Caste (Hindu)
+                <select
+                  value={casteId}
+                  onChange={(e) => {
+                    setCasteId(e.target.value);
+                    setDenominationId("");
+                  }}
+                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                >
+                  <option value="">Select Hindu caste</option>
+                  {profileCastes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label className="block text-sm font-medium">
+                Caste / Christian Denomination
+                <select
+                  value={denominationId}
+                  disabled={profileDenominations.length === 0}
+                  onChange={(e) => {
+                    setDenominationId(e.target.value);
+                    setCasteId("");
+                  }}
+                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                >
+                  <option value="">
+                    {profileDenominations.length > 0
+                      ? "Select Christian denomination"
+                      : "Select religion first"}
+                  </option>
+                  {profileDenominations.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+
+          <label className="block text-sm font-medium">
+            Other / Specific Community Details (optional)
+            <input
+              type="text"
+              maxLength={120}
+              value={communityOther}
+              onChange={(e) => setCommunityOther(e.target.value)}
+              placeholder={
+                religionId === "rel_christian"
+                  ? "Sub-denomination, church or parish (optional)"
+                  : "Sub-caste or sect (optional)"
+              }
+              className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+            />
+          </label>
+
+          {religionId === "rel_hindu" ? (
             <div className="grid gap-4 sm:grid-cols-3 pt-2">
               <label className="block text-sm font-medium">
                 Gotra (requires Horoscope consent)
@@ -510,6 +624,72 @@ export function Stage2BiodataClient({
                 />
               </label>
             </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium">
+                Preferred Religion
+                <select
+                  value={prefReligionId}
+                  onChange={(e) => {
+                    setPrefReligionId(e.target.value);
+                    setPrefCasteId("");
+                    setPrefDenominationId("");
+                  }}
+                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                >
+                  <option value="">Any Religion</option>
+                  {religions.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {prefCastes.length > 0 ? (
+                <label className="block text-sm font-medium">
+                  Preferred Caste (Hindu)
+                  <select
+                    value={prefCasteId}
+                    onChange={(e) => {
+                      setPrefCasteId(e.target.value);
+                      setPrefDenominationId("");
+                    }}
+                    className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                  >
+                    <option value="">Any Hindu Caste</option>
+                    {prefCastes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="block text-sm font-medium">
+                  Preferred Caste / Denomination
+                  <select
+                    value={prefDenominationId}
+                    disabled={prefDenominations.length === 0}
+                    onChange={(e) => {
+                      setPrefDenominationId(e.target.value);
+                      setPrefCasteId("");
+                    }}
+                    className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                  >
+                    <option value="">
+                      {prefDenominations.length > 0
+                        ? "Any Christian Denomination"
+                        : "Select religion first"}
+                    </option>
+                    {prefDenominations.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
             <label className="block text-sm font-medium">
               Expectations Note
               <textarea
@@ -521,10 +701,10 @@ export function Stage2BiodataClient({
             </label>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
-            <h2 className="font-display text-2xl font-semibold">Visibility Settings</h2>
+          <div className="lp-card space-y-3 p-6">
+            <h2 className="font-display text-2xl font-semibold">Visibility &amp; Featured Opt-In</h2>
             <p className="text-xs text-[var(--ink-secondary)]">
-              All fields default to Staff Only until you opt in to sharing after mutual consent.
+              All fields default to Private (Admin Only) until you opt in to sharing after mutual consent.
             </p>
             <div className="space-y-2">
               {VISIBILITY_LABELS.map((item) => (
@@ -539,14 +719,28 @@ export function Stage2BiodataClient({
                         [item.key]: e.target.value as VisibilityLevel,
                       })
                     }
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs"
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--white)] px-2.5 py-1.5 text-xs"
                   >
-                    <option value="staff_only">Staff Only (Default)</option>
+                    <option value="staff_only">Private (Default)</option>
                     <option value="after_mutual_consent">After Mutual Consent</option>
                   </select>
                 </div>
               ))}
             </div>
+
+            <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--accent-gold)] bg-[var(--accent-gold-soft)]/50 p-3 text-xs text-[var(--ink-primary)]">
+              <input
+                type="checkbox"
+                checked={showcasePublic}
+                onChange={(e) => setShowcasePublic(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded"
+              />
+              <span>
+                <strong>Showcase my profile publicly in Featured Matches</strong> (displays only
+                first/display name, age, profession, city, and approved primary photo once your
+                profile is active).
+              </span>
+            </label>
           </div>
         </section>
 
@@ -554,7 +748,7 @@ export function Stage2BiodataClient({
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-2.5 text-sm font-semibold hover:border-[var(--accent-gold)] disabled:opacity-50"
+            className="lp-btn lp-btn-secondary"
           >
             <BusyButtonContent busy={busy} idleLabel="Save Stage 2 Draft" />
           </button>
@@ -564,7 +758,7 @@ export function Stage2BiodataClient({
               type="button"
               disabled={busy}
               onClick={(e) => void saveBiodata(e, true)}
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-[var(--ink-primary)] px-6 py-2.5 text-sm font-semibold text-[var(--bg-surface)] hover:opacity-90 disabled:opacity-50"
+              className="lp-btn lp-btn-primary"
             >
               <BusyButtonContent busy={busy} idleLabel="Submit Biodata for Review" />
             </button>

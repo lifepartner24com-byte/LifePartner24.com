@@ -22,8 +22,6 @@ function seedCaseAndStaff(h: TestDbHarness) {
   const caseId = generateId();
   const planId = generateId();
   const staff1 = generateId();
-  const staff2 = generateId();
-  const staff3 = generateId();
 
   sqlite
     .prepare(
@@ -52,16 +50,14 @@ function seedCaseAndStaff(h: TestDbHarness) {
     )
     .run(planId, now);
 
-  for (const [idx, sid] of [staff1, staff2, staff3].entries()) {
-    sqlite
-      .prepare(
-        `INSERT INTO staff_users (id, username, display_name, password_hash, mfa_enrolled_at, status, created_at, updated_at)
-         VALUES (?, ?, ?, 'hash', ?, 'active', ?, ?)`,
-      )
-      .run(sid, `staff${idx}`, `Staff ${idx}`, now, now, now);
-  }
+  sqlite
+    .prepare(
+      `INSERT INTO staff_users (id, username, display_name, password_hash, mfa_enrolled_at, status, created_at, updated_at)
+       VALUES (?, 'lifepartner.com@gmail.com', 'Administrator', 'hash', NULL, 'active', ?, ?)`,
+    )
+    .run(staff1, now, now);
 
-  return { accId, profId, caseId, planId, staff1, staff2, staff3, now };
+  return { accId, profId, caseId, planId, staff1, now };
 }
 
 describe("SQLCipher, Triggers, Constraints & Encrypted Backup/Restore", () => {
@@ -137,10 +133,20 @@ describe("SQLCipher, Triggers, Constraints & Encrypted Backup/Restore", () => {
     }
   });
 
-  it("blocks DELETE on payment_ledger_entries, refunds, invoices and locks verified fields unless two-person voided", () => {
+  it("blocks DELETE on payment_ledger_entries, refunds, invoices, enforces single-admin trigger, and locks verified fields unless voided with reason", () => {
     harness = createTestDbHarness();
     const { sqlite } = harness.conn;
-    const { caseId, planId, staff1, staff2, staff3, now } = seedCaseAndStaff(harness);
+    const { caseId, planId, staff1, now } = seedCaseAndStaff(harness);
+
+    // Single-admin DB trigger prevents inserting a second staff account
+    expect(() =>
+      sqlite
+        .prepare(
+          `INSERT INTO staff_users (id, username, display_name, password_hash, status, created_at, updated_at)
+           VALUES (?, 'lifepartner.com@gmail.com', 'Duplicate', 'hash', 'active', ?, ?)`,
+        )
+        .run(generateId(), now, now),
+    ).toThrow(/Only one administrator/);
 
     const ledgerId = generateId();
     sqlite
@@ -151,21 +157,12 @@ describe("SQLCipher, Triggers, Constraints & Encrypted Backup/Restore", () => {
       )
       .run(ledgerId, caseId, planId, staff1, now);
 
-    // Same person cannot verify
-    expect(() =>
-      sqlite
-        .prepare(
-          `UPDATE payment_ledger_entries SET status = 'verified', verified_by = ?, verified_at = ? WHERE id = ?`,
-        )
-        .run(staff1, now, ledgerId),
-    ).toThrow();
-
-    // Second person verifies
+    // Single admin verifies receipt
     sqlite
       .prepare(
         `UPDATE payment_ledger_entries SET status = 'verified', verified_by = ?, verified_at = ? WHERE id = ?`,
       )
-      .run(staff2, now, ledgerId);
+      .run(staff1, now, ledgerId);
 
     // Cannot DELETE ledger entry
     expect(() =>
@@ -191,10 +188,10 @@ describe("SQLCipher, Triggers, Constraints & Encrypted Backup/Restore", () => {
     expect(() =>
       sqlite
         .prepare("UPDATE payment_ledger_entries SET recorded_by = ? WHERE id = ?")
-        .run(staff2, ledgerId),
+        .run("other", ledgerId),
     ).toThrow(/immutable/);
 
-    // Voiding without void_reason or without second-person void_verified_by fails
+    // Voiding without void_reason fails
     expect(() =>
       sqlite
         .prepare(
@@ -202,27 +199,17 @@ describe("SQLCipher, Triggers, Constraints & Encrypted Backup/Restore", () => {
            SET status = 'voided', void_reason = '   ', voided_by = ?, voided_at = ?, void_verified_by = ?, void_verified_at = ?
            WHERE id = ?`,
         )
-        .run(staff2, now, staff3, now, ledgerId),
+        .run(staff1, now, staff1, now, ledgerId),
     ).toThrow();
 
-    expect(() =>
-      sqlite
-        .prepare(
-          `UPDATE payment_ledger_entries
-           SET status = 'voided', void_reason = 'Duplicate bank entry', voided_by = ?, voided_at = ?, void_verified_by = ?, void_verified_at = ?
-           WHERE id = ?`,
-        )
-        .run(staff2, now, staff2, now, ledgerId),
-    ).toThrow();
-
-    // Two-person void with valid reason succeeds
+    // Single-admin void with valid reason succeeds
     sqlite
       .prepare(
         `UPDATE payment_ledger_entries
          SET status = 'voided', void_reason = 'Duplicate bank entry', voided_by = ?, voided_at = ?, void_verified_by = ?, void_verified_at = ?
          WHERE id = ?`,
       )
-      .run(staff2, now, staff3, now, ledgerId);
+      .run(staff1, now, staff1, now, ledgerId);
 
     // Invoice & refund no-delete checks
     const invId = generateId();

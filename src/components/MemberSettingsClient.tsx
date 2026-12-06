@@ -1,0 +1,222 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { Eye, EyeOff, KeyRound, UserRound } from "lucide-react";
+import { apiRequest } from "@/lib/format";
+import { useAppShell } from "./AppProviders";
+import { BusyButtonContent } from "./UiPrimitives";
+
+export function MemberSettingsClient({
+  csrfToken,
+  initialSummary,
+}: {
+  csrfToken: string;
+  initialSummary: {
+    fullName: string;
+    email: string | null;
+    phoneMasked: string;
+    preferredLanguage: string;
+  };
+}) {
+  const { pushToast } = useAppShell();
+  const [fullName, setFullName] = useState(initialSummary.fullName);
+  const [preferredLanguage, setPreferredLanguage] = useState<"en" | "te" | "hi">(
+    (initialSummary.preferredLanguage as "en" | "te" | "hi") || "en",
+  );
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPass, setShowPass] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const saveAccount = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      await apiRequest("/api/account/settings", {
+        method: "PATCH",
+        csrfToken,
+        body: { fullName: fullName.trim(), preferredLanguage },
+      });
+      pushToast("Account settings updated.", "success");
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Could not save settings.", "error");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const changePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New passwords do not match.");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await apiRequest("/api/account/password", {
+        method: "POST",
+        csrfToken,
+        body: { currentPassword, newPassword, confirmPassword },
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      pushToast("Password updated. Other device sessions were signed out.", "success");
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : "Could not change password.");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <header className="lp-card p-6 sm:p-8">
+        <p className="lp-eyebrow">Member Account</p>
+        <h1 className="mt-1 !text-3xl">Account Settings &amp; Security</h1>
+      </header>
+
+      <form onSubmit={(e) => void saveAccount(e)} className="lp-card space-y-4 p-6 sm:p-8">
+        <div className="flex items-center gap-2">
+          <UserRound className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
+          <h2 className="!text-xl">Account Information</h2>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="lp-label">
+            Full Name *
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={100}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className="lp-input"
+            />
+          </label>
+
+          <label className="lp-label">
+            Preferred Language
+            <select
+              value={preferredLanguage}
+              onChange={(e) => setPreferredLanguage(e.target.value as "en" | "te" | "hi")}
+              className="lp-input"
+            >
+              <option value="en">English</option>
+              <option value="te">Telugu</option>
+              <option value="hi">Hindi</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="grid gap-4 text-sm text-[var(--ink-secondary)] sm:grid-cols-2">
+          <div>
+            <span className="text-xs text-[var(--ink-muted)]">Registered Email</span>
+            <p className="mt-0.5 font-medium text-[var(--ink-primary)]">
+              {initialSummary.email ?? "Not set"}
+            </p>
+          </div>
+          <div>
+            <span className="text-xs text-[var(--ink-muted)]">Registered Mobile</span>
+            <p className="mt-0.5 font-medium text-[var(--ink-primary)]">
+              {initialSummary.phoneMasked}
+            </p>
+          </div>
+        </div>
+
+        <div className="pt-2">
+          <button type="submit" disabled={savingProfile} className="lp-btn lp-btn-secondary lp-btn-sm">
+            <BusyButtonContent busy={savingProfile} idleLabel="Save Account Settings" />
+          </button>
+        </div>
+      </form>
+
+      <form onSubmit={(e) => void changePassword(e)} className="lp-card space-y-4 p-6 sm:p-8">
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
+          <h2 className="!text-xl">Change Password</h2>
+        </div>
+
+        {passwordError ? (
+          <div role="alert" className="lp-alert-error">
+            {passwordError}
+          </div>
+        ) : null}
+
+        <label className="lp-label">
+          Current Password *
+          <div className="relative mt-1.5">
+            <input
+              type={showPass ? "text" : "password"}
+              required
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="lp-input !mt-0 pr-11"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPass(!showPass)}
+              aria-label={showPass ? "Hide passwords" : "Show passwords"}
+              className="absolute top-2 right-2 rounded-lg p-2 text-[var(--ink-muted)]"
+            >
+              {showPass ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </label>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="lp-label">
+            New Password *
+            <input
+              type={showPass ? "text" : "password"}
+              required
+              minLength={8}
+              maxLength={128}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="lp-input"
+            />
+          </label>
+          <label className="lp-label">
+            Confirm New Password *
+            <input
+              type={showPass ? "text" : "password"}
+              required
+              minLength={8}
+              maxLength={128}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="lp-input"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <button type="submit" disabled={savingPassword} className="lp-btn lp-btn-primary lp-btn-sm">
+            <BusyButtonContent busy={savingPassword} idleLabel="Update Password" />
+          </button>
+          <Link
+            href="/account/sessions"
+            className="text-xs font-medium text-[var(--accent-gold-text)] underline underline-offset-4"
+          >
+            Manage active sessions
+          </Link>
+        </div>
+      </form>
+    </div>
+  );
+}

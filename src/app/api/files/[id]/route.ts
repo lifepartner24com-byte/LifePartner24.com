@@ -17,14 +17,13 @@ export async function GET(
     const variant = url.searchParams.get("variant") ?? "webp";
     const exp = Number(url.searchParams.get("exp") ?? "0");
     const sig = url.searchParams.get("sig") ?? "";
+    const actor = url.searchParams.get("actor");
     const secFetchSite = req.headers.get("sec-fetch-site");
 
-    const host = (req.headers.get("host") ?? "").toLowerCase();
-    const isDesk = host.startsWith("desk.");
-
-    const { principal } = isDesk
-      ? await requireStaffPrincipal(req, { checkCsrf: false })
-      : requireMemberPrincipal(req, { checkCsrf: false });
+    const { principal } =
+      actor === "admin"
+        ? await requireStaffPrincipal(req, { checkCsrf: false })
+        : requireMemberPrincipal(req, { checkCsrf: false });
 
     const file = authorizeAndReadProtectedFile(principal, {
       fileId: id,

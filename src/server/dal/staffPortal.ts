@@ -17,11 +17,14 @@ import {
   introductions,
   lookupItems,
   meetings,
+  memberSessions,
   notificationTemplates,
+  partnerPreferences,
   paymentLedgerEntries,
   photos,
   plans,
   privacyRequests,
+  profileBiodata,
   profiles,
   refunds,
   retentionRuns,
@@ -37,8 +40,10 @@ import { sharedCache } from "@/server/services/cache";
 import { signFileAccessUrl } from "@/server/services/uploadPipeline";
 import { decryptField, encryptField, generateId } from "@/server/services/crypto";
 import { writeAuditInTx } from "./audit";
+import { enqueueNotificationInTx } from "./notifications";
 import { assertStaffPermission, resolveStaffScope } from "./permissions";
 import {
+  ConflictError,
   NotFoundError,
   ValidationError,
   type StaffPrincipal,
@@ -332,14 +337,8 @@ export function getStaffCaseWorkspace(
     .orderBy(asc(plans.sortOrder))
     .all();
 
-  const canViewFullProfile =
-    resolveStaffScope(principal, "P06") === "all" ||
-    (resolveStaffScope(principal, "P06") === "assigned" &&
-      mainRow.caseRow.assignedMatchmakerId === principal.staffId);
-  const canRevealPhone =
-    resolveStaffScope(principal, "P07") === "all" ||
-    (resolveStaffScope(principal, "P07") === "assigned" &&
-      mainRow.caseRow.assignedDeskId === principal.staffId);
+  const canViewFullProfile = resolveStaffScope(principal, "P06") === "all";
+  const canRevealPhone = resolveStaffScope(principal, "P07") === "all";
 
   return {
     caseInfo: mainRow.caseRow,
@@ -440,11 +439,11 @@ export function listModerationAndFlagsQueue(
   return {
     pendingPhotos: pendingPhotos.map((p) => ({
       ...p,
-      previewUrl: signFileAccessUrl(p.id, principal.sessionId, "thumb", 300, now).url,
+      previewUrl: `${signFileAccessUrl(p.id, principal.sessionId, "thumb", 300, now).url}&actor=admin`,
     })),
     pendingDocuments: pendingDocuments.map((d) => ({
       ...d,
-      page1Url: signFileAccessUrl(d.id, principal.sessionId, "page_1", 300, now).url,
+      page1Url: `${signFileAccessUrl(d.id, principal.sessionId, "page_1", 300, now).url}&actor=admin`,
     })),
     openDuplicates,
     openRisks,
@@ -961,6 +960,7 @@ export function adminUpsertPlan(
   return { id };
 }
 
+
 export function adminUpsertSetting(
   principal: StaffPrincipal,
   key: string,
@@ -1234,6 +1234,7 @@ export function adminUpsertFaq(
   return { id };
 }
 
+
 export function adminUpsertSuccessStory(
   principal: StaffPrincipal,
   input: {
@@ -1292,6 +1293,7 @@ export function adminUpsertSuccessStory(
   return { id };
 }
 
+
 export function adminUpsertLookupItem(
   principal: StaffPrincipal,
   input: {
@@ -1348,4 +1350,675 @@ export function adminUpsertLookupItem(
 
   if (!input.db) sharedCache.invalidatePrefix("public:");
   return { id };
+}
+
+
+export interface AdminDashboardMetrics {
+  totalUsers: number;
+  activeUsers: number;
+  newRegistrations7d: number;
+  totalProfiles: number;
+  pendingProfileApprovals: number;
+  approvedProfiles: number;
+  rejectedProfiles: number;
+  openEventEnquiries: number;
+  openContactMessages: number;
+  pendingPhotoModeration: number;
+  pendingPrivacyRequests: number;
+}
+
+export function getAdminDashboardMetrics(
+  principal: StaffPrincipal,
+  options: { now?: number; db?: AppDb } = {},
+): AdminDashboardMetrics {
+  const db = options.db ?? getDbConnection().db;
+  const now = options.now ?? Date.now();
+  assertStaffPermission(principal, "P03");
+
+  const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
+
+  const totalUsers = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(accounts)
+      .where(isNull(accounts.deletedAt))
+      .get()?.c ?? 0,
+  );
+  const activeUsers = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(accounts)
+      .where(and(isNull(accounts.deletedAt), eq(accounts.status, "active")))
+      .get()?.c ?? 0,
+  );
+  const newRegistrations7d = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(accounts)
+      .where(and(isNull(accounts.deletedAt), sql`${accounts.createdAt} >= ${sevenDaysAgo}`))
+      .get()?.c ?? 0,
+  );
+  const totalProfiles = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(profiles)
+      .where(isNull(profiles.deletedAt))
+      .get()?.c ?? 0,
+  );
+  const pendingProfileApprovals = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(cases)
+      .where(
+        inArray(cases.state, [
+          "Submitted",
+          "DeskCallPending",
+          "Called",
+          "ConsentVerified",
+          "PaymentPending",
+          "PaymentConfirmed",
+          "Stage2Received",
+          "UnderReview",
+        ]),
+      )
+      .get()?.c ?? 0,
+  );
+  const approvedProfiles = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(cases)
+      .where(
+        inArray(cases.state, [
+          "Approved",
+          "Stage2Open",
+          "Active",
+          "MatchSuggested",
+          "MemberInterested",
+          "CounterpartyFlagged",
+          "BothConsented",
+          "MeetingScheduled",
+        ]),
+      )
+      .get()?.c ?? 0,
+  );
+  const rejectedProfiles = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(cases)
+      .where(and(eq(cases.state, "Closed"), eq(cases.closedOutcome, "Rejected")))
+      .get()?.c ?? 0,
+  );
+  const openEventEnquiries = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(eventEnquiries)
+      .where(eq(eventEnquiries.status, "new"))
+      .get()?.c ?? 0,
+  );
+  const openContactMessages = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(contactMessages)
+      .where(eq(contactMessages.status, "new"))
+      .get()?.c ?? 0,
+  );
+  const pendingPhotoModeration = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(photos)
+      .where(and(eq(photos.moderationStatus, "pending"), isNull(photos.deletedAt)))
+      .get()?.c ?? 0,
+  );
+  const pendingPrivacyRequests = Number(
+    db
+      .select({ c: sql<number>`count(*)` })
+      .from(privacyRequests)
+      .where(inArray(privacyRequests.status, ["requested", "in_progress"]))
+      .get()?.c ?? 0,
+  );
+
+  return {
+    totalUsers,
+    activeUsers,
+    newRegistrations7d,
+    totalProfiles,
+    pendingProfileApprovals,
+    approvedProfiles,
+    rejectedProfiles,
+    openEventEnquiries,
+    openContactMessages,
+    pendingPhotoModeration,
+    pendingPrivacyRequests,
+  };
+}
+
+export interface AdminUserProfileItem {
+  accountId: string;
+  fullName: string;
+  email: string | null;
+  phoneMasked: string;
+  accountStatus: string;
+  accountCreatedAt: number;
+  lastLoginAt: number | null;
+  profileId: string | null;
+  subjectName: string | null;
+  gender: string | null;
+  relationship: string | null;
+  educationSummary: string | null;
+  occupationSummary: string | null;
+  showcasePublic: boolean;
+  isMatchable: boolean;
+  caseId: string | null;
+  refCode: string | null;
+  caseState: string | null;
+  closedOutcome: string | null;
+  caseVersion: number | null;
+  photoCount: number;
+  approvedPhotoCount: number;
+  primaryPhotoPreviewUrl: string | null;
+}
+
+export function listAdminUsersAndProfiles(
+  principal: StaffPrincipal,
+  options: {
+    search?: string;
+    accountStatus?: "all" | "active" | "suspended";
+    approvalFilter?: "all" | "pending" | "approved" | "rejected" | "no_profile";
+    page?: number;
+    pageSize?: number;
+    now?: number;
+    db?: AppDb;
+  } = {},
+): {
+  items: AdminUserProfileItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+} {
+  const db = options.db ?? getDbConnection().db;
+  const now = options.now ?? Date.now();
+  assertStaffPermission(principal, "P03");
+
+  const page = Math.max(1, options.page ?? 1);
+  const pageSize = Math.min(50, Math.max(5, options.pageSize ?? 15));
+
+  const rows = db
+    .select({
+      accountId: accounts.id,
+      fullName: accounts.fullName,
+      emailEnc: accounts.emailEnc,
+      phoneLast4: accounts.phoneLast4,
+      accountStatus: accounts.status,
+      accountCreatedAt: accounts.createdAt,
+      lastLoginAt: accounts.lastLoginAt,
+      profileId: profiles.id,
+      subjectName: profiles.subjectName,
+      gender: profiles.gender,
+      relationship: profiles.relationship,
+      educationSummary: profiles.educationSummary,
+      occupationSummary: profiles.occupationSummary,
+      showcasePublic: profiles.showcasePublic,
+      isMatchable: profiles.isMatchable,
+      caseId: cases.id,
+      refCode: cases.refCode,
+      caseState: cases.state,
+      closedOutcome: cases.closedOutcome,
+      caseVersion: cases.version,
+      photoCount: sql<number>`CASE WHEN ${profiles.id} IS NULL THEN 0 ELSE (SELECT count(*) FROM photos ph WHERE ph.profile_id = ${profiles.id} AND ph.deleted_at IS NULL) END`,
+      approvedPhotoCount: sql<number>`CASE WHEN ${profiles.id} IS NULL THEN 0 ELSE (SELECT count(*) FROM photos ph WHERE ph.profile_id = ${profiles.id} AND ph.moderation_status = 'approved' AND ph.deleted_at IS NULL) END`,
+      primaryPhotoId: sql<string | null>`CASE WHEN ${profiles.id} IS NULL THEN NULL ELSE (SELECT ph.id FROM photos ph WHERE ph.profile_id = ${profiles.id} AND ph.deleted_at IS NULL ORDER BY ph.is_primary DESC, ph.sort_order ASC LIMIT 1) END`,
+    })
+    .from(accounts)
+    .leftJoin(profiles, and(eq(profiles.accountId, accounts.id), isNull(profiles.deletedAt)))
+    .leftJoin(cases, eq(cases.id, profiles.currentCaseId))
+    .where(isNull(accounts.deletedAt))
+    .orderBy(desc(accounts.createdAt))
+    .all();
+
+  const searchQ = (options.search ?? "").trim().toLowerCase();
+  const statusFilter = options.accountStatus ?? "all";
+  const approvalFilter = options.approvalFilter ?? "all";
+
+  const hydrated: AdminUserProfileItem[] = rows.map((r) => {
+    const email = r.emailEnc ? decryptField("accounts", "email_enc", r.accountId, r.emailEnc) : null;
+    return {
+      accountId: r.accountId,
+      fullName: r.fullName,
+      email,
+      phoneMasked: `•••• ${r.phoneLast4}`,
+      accountStatus: r.accountStatus,
+      accountCreatedAt: r.accountCreatedAt,
+      lastLoginAt: r.lastLoginAt,
+      profileId: r.profileId,
+      subjectName: r.subjectName,
+      gender: r.gender,
+      relationship: r.relationship,
+      educationSummary: r.educationSummary,
+      occupationSummary: r.occupationSummary,
+      showcasePublic: Boolean(r.showcasePublic),
+      isMatchable: Boolean(r.isMatchable),
+      caseId: r.caseId,
+      refCode: r.refCode,
+      caseState: r.caseState,
+      closedOutcome: r.closedOutcome,
+      caseVersion: r.caseVersion,
+      photoCount: Number(r.photoCount ?? 0),
+      approvedPhotoCount: Number(r.approvedPhotoCount ?? 0),
+      primaryPhotoPreviewUrl: r.primaryPhotoId
+        ? `${signFileAccessUrl(r.primaryPhotoId, principal.sessionId, "thumb", 300, now).url}&actor=admin`
+        : null,
+    };
+  });
+
+  const filtered = hydrated.filter((item) => {
+    if (statusFilter !== "all" && item.accountStatus !== statusFilter) {
+      return false;
+    }
+    if (approvalFilter === "no_profile" && item.profileId !== null) return false;
+    if (approvalFilter === "approved") {
+      if (
+        !item.caseState ||
+        ![
+          "Approved",
+          "Stage2Open",
+          "Active",
+          "MatchSuggested",
+          "MemberInterested",
+          "CounterpartyFlagged",
+          "BothConsented",
+          "MeetingScheduled",
+        ].includes(item.caseState)
+      ) {
+        return false;
+      }
+    }
+    if (approvalFilter === "rejected") {
+      if (!(item.caseState === "Closed" && item.closedOutcome === "Rejected")) return false;
+    }
+    if (approvalFilter === "pending") {
+      if (
+        !item.caseState ||
+        [
+          "Approved",
+          "Stage2Open",
+          "Active",
+          "MatchSuggested",
+          "MemberInterested",
+          "CounterpartyFlagged",
+          "BothConsented",
+          "MeetingScheduled",
+          "Closed",
+        ].includes(item.caseState)
+      ) {
+        return false;
+      }
+    }
+    if (searchQ) {
+      const hay = [
+        item.fullName,
+        item.email ?? "",
+        item.phoneMasked,
+        item.subjectName ?? "",
+        item.refCode ?? "",
+        item.occupationSummary ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(searchQ)) return false;
+    }
+    return true;
+  });
+
+  const total = filtered.length;
+  const start = (page - 1) * pageSize;
+  const items = filtered.slice(start, start + pageSize);
+
+  return { items, total, page, pageSize };
+}
+
+export function adminSetUserAccountStatus(
+  principal: StaffPrincipal,
+  input: {
+    accountId: string;
+    status: "active" | "suspended";
+    now?: number;
+    db?: AppDb;
+  },
+): void {
+  const db = input.db ?? getDbConnection().db;
+  const now = input.now ?? Date.now();
+  assertStaffPermission(principal, "P03");
+
+  const existing = db
+    .select({ id: accounts.id, status: accounts.status })
+    .from(accounts)
+    .where(and(eq(accounts.id, input.accountId), isNull(accounts.deletedAt)))
+    .get();
+  if (!existing) throw new NotFoundError("User account not found");
+
+  db.transaction((tx) => {
+    tx.update(accounts)
+      .set({ status: input.status, updatedAt: now })
+      .where(eq(accounts.id, input.accountId))
+      .run();
+
+    if (input.status === "suspended") {
+      tx.update(memberSessions)
+        .set({ revokedAt: now, revokedReason: "admin_suspended" })
+        .where(and(eq(memberSessions.accountId, input.accountId), isNull(memberSessions.revokedAt)))
+        .run();
+    }
+
+    writeAuditInTx(principal, tx, {
+      action: `admin.user_${input.status}`,
+      entityType: "account",
+      entityId: input.accountId,
+      outcome: "success",
+    });
+  });
+}
+
+export function adminUpdatePermittedProfileInfo(
+  principal: StaffPrincipal,
+  input: {
+    profileId: string;
+    educationSummary?: string | null;
+    occupationSummary?: string | null;
+    showcasePublic?: boolean;
+    now?: number;
+    db?: AppDb;
+  },
+): void {
+  const db = input.db ?? getDbConnection().db;
+  const now = input.now ?? Date.now();
+  assertStaffPermission(principal, "P03");
+
+  const prof = db
+    .select()
+    .from(profiles)
+    .where(and(eq(profiles.id, input.profileId), isNull(profiles.deletedAt)))
+    .get();
+  if (!prof) throw new NotFoundError("Profile not found");
+
+  db.transaction((tx) => {
+    tx.update(profiles)
+      .set({
+        educationSummary:
+          input.educationSummary !== undefined
+            ? input.educationSummary?.trim() || null
+            : prof.educationSummary,
+        occupationSummary:
+          input.occupationSummary !== undefined
+            ? input.occupationSummary?.trim() || null
+            : prof.occupationSummary,
+        showcasePublic:
+          input.showcasePublic !== undefined
+            ? input.showcasePublic
+              ? 1
+              : 0
+            : prof.showcasePublic,
+        updatedAt: now,
+      })
+      .where(eq(profiles.id, input.profileId))
+      .run();
+
+    writeAuditInTx(principal, tx, {
+      action: "admin.profile_permitted_edit",
+      entityType: "profile",
+      entityId: input.profileId,
+      caseId: prof.currentCaseId,
+      outcome: "success",
+    });
+  });
+}
+
+export function adminReviewProfileDecision(
+  principal: StaffPrincipal,
+  input: {
+    caseId: string;
+    decision: "approve" | "reject";
+    reason?: string | null;
+    now?: number;
+    db?: AppDb;
+  },
+): { state: string; version: number } {
+  const db = input.db ?? getDbConnection().db;
+  const now = input.now ?? Date.now();
+  assertStaffPermission(principal, "P03");
+
+  return db.transaction((tx) => {
+    const caseRow = tx.select().from(cases).where(eq(cases.id, input.caseId)).get();
+    if (!caseRow) throw new NotFoundError("Case not found");
+
+    if (caseRow.state === "Closed") {
+      throw new ConflictError("Closed cases cannot be modified");
+    }
+
+    const nextVersion = caseRow.version + 1;
+
+    if (input.decision === "reject") {
+      const reason = input.reason?.trim() || "Rejected by administrator";
+      tx.update(cases)
+        .set({
+          state: "Closed",
+          closedOutcome: "Rejected",
+          closedReasonCode: reason.slice(0, 64),
+          closedAt: now,
+          version: nextVersion,
+          updatedAt: now,
+        })
+        .where(eq(cases.id, caseRow.id))
+        .run();
+
+      tx.update(profiles)
+        .set({ isMatchable: 0, showcasePublic: 0, updatedAt: now })
+        .where(eq(profiles.id, caseRow.profileId))
+        .run();
+
+      tx.insert(caseTransitions)
+        .values({
+          id: generateId(),
+          caseId: caseRow.id,
+          transitionId: "T35",
+          fromState: caseRow.state,
+          toState: "Closed",
+          closedOutcome: "Rejected",
+          actorType: "staff",
+          actorId: principal.staffId,
+          reasonCode: "admin_rejected",
+          requestId: principal.requestId,
+          createdAt: now,
+        })
+        .run();
+
+      enqueueNotificationInTx(principal, tx, {
+        accountId: caseRow.accountId,
+        templateKey: "case_closed",
+        channel: "in_app",
+        vars: { ref: caseRow.refCode },
+        now,
+      });
+
+      writeAuditInTx(principal, tx, {
+        action: "admin.profile_rejected",
+        entityType: "case",
+        entityId: caseRow.id,
+        caseId: caseRow.id,
+        outcome: "success",
+      });
+
+      return { state: "Closed", version: nextVersion };
+    }
+
+    const isStage2Done =
+      caseRow.state === "Stage2Received" || caseRow.state === "UnderReview";
+    const targetState = isStage2Done ? "Active" : "Stage2Open";
+    const transitionId = isStage2Done ? "T20" : "T16";
+
+    tx.update(cases)
+      .set({
+        state: targetState,
+        stage2OpenedAt: !isStage2Done ? now : caseRow.stage2OpenedAt,
+        activatedAt: isStage2Done ? now : caseRow.activatedAt,
+        membershipExpiresAt: isStage2Done
+          ? now + 180 * 24 * 60 * 60 * 1000
+          : caseRow.membershipExpiresAt,
+        version: nextVersion,
+        updatedAt: now,
+      })
+      .where(eq(cases.id, caseRow.id))
+      .run();
+
+    tx.update(profiles)
+      .set({
+        isMatchable: isStage2Done ? 1 : 0,
+        activatedAt: isStage2Done ? now : undefined,
+        updatedAt: now,
+      })
+      .where(eq(profiles.id, caseRow.profileId))
+      .run();
+
+    tx.insert(caseTransitions)
+      .values({
+        id: generateId(),
+        caseId: caseRow.id,
+        transitionId,
+        fromState: caseRow.state,
+        toState: targetState,
+        actorType: "staff",
+        actorId: principal.staffId,
+        reasonCode: "admin_approved",
+        requestId: principal.requestId,
+        createdAt: now,
+      })
+      .run();
+
+    enqueueNotificationInTx(principal, tx, {
+      accountId: caseRow.accountId,
+      templateKey: isStage2Done ? "profile_active" : "stage2_open",
+      channel: "in_app",
+      vars: { ref: caseRow.refCode },
+      now,
+    });
+
+    writeAuditInTx(principal, tx, {
+      action: isStage2Done ? "admin.profile_activated" : "admin.profile_approved_stage2",
+      entityType: "case",
+      entityId: caseRow.id,
+      caseId: caseRow.id,
+      outcome: "success",
+    });
+
+    return { state: targetState, version: nextVersion };
+  });
+}
+
+export function adminGetBiodataDetail(
+  principal: StaffPrincipal,
+  profileId: string,
+  options: { now?: number; db?: AppDb } = {},
+) {
+  const db = options.db ?? getDbConnection().db;
+  const now = options.now ?? Date.now();
+  assertStaffPermission(principal, "P06");
+
+  const profile = db
+    .select()
+    .from(profiles)
+    .where(and(eq(profiles.id, profileId), isNull(profiles.deletedAt)))
+    .get();
+  if (!profile) throw new NotFoundError("Profile not found");
+
+  const acct = db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.id, profile.accountId))
+    .get();
+  const bio = db
+    .select()
+    .from(profileBiodata)
+    .where(eq(profileBiodata.profileId, profileId))
+    .get();
+  const pref = db
+    .select()
+    .from(partnerPreferences)
+    .where(eq(partnerPreferences.profileId, profileId))
+    .get();
+  const photoRows = db
+    .select()
+    .from(photos)
+    .where(and(eq(photos.profileId, profileId), isNull(photos.deletedAt)))
+    .all();
+
+  const decryptOpt = (col: string, buf: Buffer | null | undefined) =>
+    buf ? decryptField("profile_biodata", col, profileId, buf) : null;
+
+  writeAuditInTx(principal, db, {
+    action: "admin.biodata_viewed",
+    entityType: "profile",
+    entityId: profileId,
+    caseId: profile.currentCaseId,
+    outcome: "success",
+  });
+
+  return {
+    profile: {
+      id: profile.id,
+      subjectName: profile.subjectName,
+      gender: profile.gender,
+      relationship: profile.relationship,
+      dobIso: decryptField("profiles", "dob_enc", profile.id, profile.dobEnc),
+      maritalStatus: profile.maritalStatus,
+      heightCm: profile.heightCm,
+      diet: profile.diet,
+      educationSummary: profile.educationSummary,
+      occupationSummary: profile.occupationSummary,
+      showcasePublic: Boolean(profile.showcasePublic),
+      isMatchable: Boolean(profile.isMatchable),
+      currentCaseId: profile.currentCaseId,
+    },
+    account: acct
+      ? {
+          id: acct.id,
+          fullName: acct.fullName,
+          email: acct.emailEnc
+            ? decryptField("accounts", "email_enc", acct.id, acct.emailEnc)
+            : null,
+          phone: decryptField("accounts", "phone_enc", acct.id, acct.phoneEnc),
+          status: acct.status,
+        }
+      : null,
+    biodata: bio
+      ? {
+          fullName: bio.fullName,
+          designation: bio.designation,
+          employer: bio.employer,
+          institution: bio.institution,
+          annualIncome: decryptOpt("annual_income_enc", bio.annualIncomeEnc),
+          gotra: decryptOpt("gotra_enc", bio.gotraEnc),
+          nakshatra: decryptOpt("nakshatra_enc", bio.nakshatraEnc),
+          rashi: decryptOpt("rashi_enc", bio.rashiEnc),
+          churchDiocese: bio.churchDiocese,
+          family: decryptOpt("family_enc", bio.familyEnc)
+            ? (JSON.parse(decryptOpt("family_enc", bio.familyEnc)!) as Record<string, string>)
+            : null,
+        }
+      : null,
+    preferences: pref
+      ? {
+          ageMin: pref.ageMin,
+          ageMax: pref.ageMax,
+          maritalStatuses: JSON.parse(pref.maritalStatuses) as string[],
+          otherExpectations: pref.otherExpectations,
+        }
+      : null,
+    photos: photoRows.map((p) => ({
+      id: p.id,
+      moderationStatus: p.moderationStatus,
+      isPrimary: Boolean(p.isPrimary),
+      width: p.width,
+      height: p.height,
+      previewUrl: `${signFileAccessUrl(p.id, principal.sessionId, "thumb", 300, now).url}&actor=admin`,
+    })),
+  };
 }

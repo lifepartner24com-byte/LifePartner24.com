@@ -15,14 +15,15 @@ export function setSessionCookie(
   res: NextResponse,
   name: string,
   value: string,
-  options: { maxAgeSeconds: number; sameSite: "lax" | "strict" },
+  options: { maxAgeSeconds: number | null; sameSite: "lax" | "strict" },
 ): void {
   res.cookies.set(name, value, {
     httpOnly: true,
     secure: shouldUseSecureCookie(),
     sameSite: options.sameSite,
     path: "/",
-    maxAge: options.maxAgeSeconds,
+    // null => browser-session cookie (used when "Remember me" is unchecked)
+    ...(options.maxAgeSeconds === null ? {} : { maxAge: options.maxAgeSeconds }),
   });
 }
 

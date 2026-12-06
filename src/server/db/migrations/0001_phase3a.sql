@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS partner_preferences (
 CREATE TABLE IF NOT EXISTS profile_visibility (
   profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   field_group TEXT NOT NULL CHECK (field_group IN ('religion','caste','horoscope','income','family','photos','contact')),
-  level TEXT NOT NULL DEFAULT 'staff_only' CHECK (level IN ('staff_only','share_on_mutual_consent')),
+  level TEXT NOT NULL DEFAULT 'staff_only' CHECK (level IN ('staff_only','share_on_mutual_consent','after_mutual_consent')),
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (profile_id, field_group)
 );

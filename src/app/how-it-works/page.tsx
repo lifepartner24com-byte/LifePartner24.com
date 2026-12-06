@@ -1,96 +1,91 @@
 import Link from "next/link";
-import { FraudNoticeCard, PublicShell } from "@/components/SiteChrome";
-import { BRAND_CONTACT } from "@/lib/format";
+import { ClipboardList, HandHeart, PhoneCall, UserPlus, Users } from "lucide-react";
+import { PublicShell } from "@/components/SiteChrome";
 import { loadPublicShellContext } from "@/lib/publicShell";
 
 export const dynamic = "force-dynamic";
 
 const STEPS = [
   {
-    step: "1. Register with Mobile OTP & Short Intake",
+    icon: UserPlus,
+    title: "Create Your Account",
     detail:
-      "Sign in securely using your Indian mobile number and submit basic Stage 1 details for yourself or an adult family member.",
+      "Register with your name, email, mobile number and a password, then share a few basic details for yourself or an adult family member.",
   },
   {
-    step: "2. Registration Desk Verification Call",
+    icon: PhoneCall,
+    title: "Verification Call",
     detail:
-      "Our registration desk calls the registered number to explain the service, verify details, and speak directly with the person whose profile is being created.",
+      "Our Hyderabad team calls the registered number to explain the service and speak directly with the person whose profile is being created.",
   },
   {
-    step: "3. Off-Site Fee Handling & Confirmation",
+    icon: ClipboardList,
+    title: "Complete Your Biodata",
     detail:
-      "When applicable, fee instructions are given only on the verified registration call and recorded in our offline ledger by two separate staff members. No payment is ever taken online.",
+      "Add education, profession, family details, partner preferences and choose exactly what each part of your profile may show.",
   },
   {
-    step: "4. Stage 2 Biodata, Preferences & Privacy Controls",
+    icon: Users,
+    title: "Discover Compatible Matches",
     detail:
-      "Complete detailed education, family, horoscope (optional), partner preferences, and per-field visibility settings inside your private account.",
+      "You first see non-identifying summaries of suitable matches. Nothing personal is shared at this stage.",
   },
   {
-    step: "5. Curated Suggestions & Mutual-Consent Introductions",
+    icon: HandHeart,
+    title: "Connect With Suitable Families",
     detail:
-      "You review non-identifying match summaries first. Contact details or meetings are arranged only after both parties explicitly consent.",
+      "Contact details and meetings are arranged only after both sides explicitly agree.",
   },
 ];
 
 export default async function HowItWorksPage() {
-  const { navVisibility, isMemberSignedIn } = await loadPublicShellContext();
+  const { navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken } =
+    await loadPublicShellContext();
+  const ctaHref = isMemberSignedIn ? "/account" : "/register";
 
   return (
-    <PublicShell navVisibility={navVisibility} isMemberSignedIn={isMemberSignedIn}>
-      <div className="space-y-8">
-        <header className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 shadow-[var(--shadow-card)] sm:p-10">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent-gold-text)]">
-            Our Assisted Process
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">
-            How Lifepartner24 Works
-          </h1>
-          <p className="mt-3 max-w-2xl text-sm text-[var(--ink-secondary)] sm:text-base">
-            Designed around privacy, family trust, and clear human coordination from first call to
-            mutual introduction.
-          </p>
-        </header>
+    <PublicShell
+      navVisibility={navVisibility}
+      isMemberSignedIn={isMemberSignedIn}
+      isAdminSignedIn={isAdminSignedIn}
+      csrfToken={csrfToken}
+    >
+      <header className="mx-auto max-w-2xl text-center">
+        <p className="lp-eyebrow">Our process</p>
+        <h1 className="mt-3">How Lifepartner24 Works</h1>
+        <p className="mt-4 text-[var(--ink-secondary)] sm:text-lg">
+          A calm, private and personally guided path from your first step to a meaningful
+          introduction.
+        </p>
+      </header>
 
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {STEPS.map((item) => (
-            <div
-              key={item.step}
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]"
-            >
-              <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
-                {item.step}
-              </h2>
-              <p className="mt-2 text-sm text-[var(--ink-secondary)]">{item.detail}</p>
+      <ol className="mx-auto mt-12 max-w-3xl space-y-4">
+        {STEPS.map(({ icon: Icon, title, detail }, i) => (
+          <li key={title} className="lp-card flex gap-5 p-5 sm:p-6">
+            <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[var(--accent-gold)] text-[var(--accent-gold-text)]">
+              <Icon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-xs font-semibold tracking-wider text-[var(--accent-gold-text)]">
+                STEP {i + 1}
+              </p>
+              <h2 className="mt-1 !text-xl">{title}</h2>
+              <p className="mt-2 text-sm text-[var(--ink-secondary)]">{detail}</p>
             </div>
-          ))}
-        </section>
+          </li>
+        ))}
+      </ol>
 
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
-          <h2 className="font-display text-2xl font-semibold">Age & Information Disclosure</h2>
-          <p className="mt-2 text-sm text-[var(--ink-secondary)]">
-            {BRAND_CONTACT.selfDeclaredAgeNotice} Families and individuals are encouraged to carry out
-            their own independent background checks before making a marriage decision.
-          </p>
-          <div className="mt-5">
-            <FraudNoticeCard />
-          </div>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href={isMemberSignedIn ? "/account/profiles/new" : "/login"}
-              className="inline-flex min-h-[44px] items-center rounded-xl bg-[var(--ink-primary)] px-5 py-2.5 text-sm font-semibold text-[var(--bg-surface)]"
-            >
-              {isMemberSignedIn ? "Start Stage 1 Intake" : "Sign In to Begin"}
-            </Link>
-            <Link
-              href="/contact"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-subtle)] px-5 py-2.5 text-sm font-semibold"
-            >
-              Ask a Question
-            </Link>
-          </div>
-        </section>
-      </div>
+      <section className="mx-auto mt-10 max-w-3xl">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Link href={ctaHref} className="lp-btn lp-btn-primary">
+            {isMemberSignedIn ? "Go to My Account" : "Create Your Profile"}
+          </Link>
+          <Link href="/contact" className="lp-btn lp-btn-secondary">
+            Ask a Question
+          </Link>
+        </div>
+      </section>
     </PublicShell>
   );
 }
