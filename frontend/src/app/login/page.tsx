@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function MemberLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; mode?: string }>;
+  searchParams: Promise<{ next?: string; mode?: string; error?: string }>;
 }) {
   const [{ navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken }, query] =
     await Promise.all([loadPublicShellContext(), searchParams]);
@@ -31,7 +31,7 @@ export default async function MemberLoginPage({
       csrfToken={csrfToken}
     >
       <div className="py-4 sm:py-8">
-        <MemberLoginClient nextUrl={query.next} />
+        <MemberLoginClient nextUrl={query.next} initialErrorCode={query.error} />
       </div>
     </PublicShell>
   );

@@ -71,6 +71,9 @@ const envSchema = z
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
 
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
+
     ENABLE_AI_BIO_HELPER: z
       .enum(["true", "false"])
       .default("false")

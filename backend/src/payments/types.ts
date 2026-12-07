@@ -49,7 +49,7 @@ export interface RefundRecord {
 
 export interface RecordReceiptInput {
   caseId: string;
-  planId: string;
+  planId?: string | null;
   amountPaise: number;
   mode: PaymentMode;
   transactionRef?: string | null;

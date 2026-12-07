@@ -86,6 +86,7 @@ export interface MemberDashboardSummary {
     updatedAt: number;
   }>;
   unreadNotificationsCount: number;
+  needsPhone?: boolean;
 }
 
 export async function getMemberDashboard(
@@ -95,10 +96,16 @@ export async function getMemberDashboard(
   const db = options.db ?? (await getDbConnection()).db;
   const cols = getCollections(db);
 
-  const profileDocs = await cols.profiles.findAll(
-    { accountId: principal.accountId, deletedAt: null },
-    { sort: { updatedAt: -1 } },
-  );
+  const [profileDocs, accountDoc] = await Promise.all([
+    cols.profiles.findAll(
+      { accountId: principal.accountId, deletedAt: null },
+      { sort: { updatedAt: -1 } },
+    ),
+    cols.accounts.findOne(
+      { id: principal.accountId },
+      { projection: { phoneLast4: 1 } },
+    ),
+  ]);
 
   const profileIds = profileDocs.map((p) => p.id);
   const caseIds = profileDocs
@@ -192,6 +199,7 @@ export async function getMemberDashboard(
       };
     }),
     unreadNotificationsCount: unreadCount,
+    needsPhone: accountDoc?.phoneLast4 === "----",
   };
 }
 
@@ -451,6 +459,9 @@ export async function getMemberProfileDetail(
           churchDiocese: biodataRow.churchDiocese,
           highestQualificationId: biodataRow.highestQualificationId,
           institution: biodataRow.institution,
+          yearOfPassing: (biodataRow as { yearOfPassing?: string | null }).yearOfPassing ?? null,
+          currentCity: (biodataRow as { currentCity?: string | null }).currentCity ?? null,
+          workCity: (biodataRow as { workCity?: string | null }).workCity ?? null,
           additionalQualifications: biodataRow.additionalQualifications,
           designation: biodataRow.designation,
           employer: biodataRow.employer,
@@ -539,6 +550,9 @@ export interface Stage2BiodataInput {
   churchDiocese?: string | null;
   highestQualificationId?: string | null;
   institution?: string | null;
+  yearOfPassing?: string | null;
+  currentCity?: string | null;
+  workCity?: string | null;
   additionalQualifications?: string | null;
   designation?: string | null;
   employer?: string | null;
@@ -546,11 +560,17 @@ export interface Stage2BiodataInput {
   workCityId?: string | null;
   annualIncome?: string | null;
   family?: {
+    fatherName?: string;
     fatherOccupation?: string;
+    motherName?: string;
     motherOccupation?: string;
     siblings?: string;
     nativePlace?: string;
     familyValues?: string;
+    personality?: string;
+    lifestyle?: string;
+    contactPerson?: string;
+    contactEmail?: string;
   } | null;
   familyContactPhone?: string | null;
   alternatePhone?: string | null;
@@ -794,6 +814,9 @@ export async function saveStage2Biodata(
             churchDiocese: input.churchDiocese?.trim() || null,
             highestQualificationId: input.highestQualificationId || null,
             institution: input.institution?.trim() || null,
+            yearOfPassing: input.yearOfPassing?.trim() || null,
+            currentCity: input.currentCity?.trim() || null,
+            workCity: input.workCity?.trim() || null,
             additionalQualifications: input.additionalQualifications?.trim() || null,
             designation: input.designation?.trim() || null,
             employer: input.employer?.trim() || null,

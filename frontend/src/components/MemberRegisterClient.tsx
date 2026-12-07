@@ -5,10 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { Eye, EyeOff, Lock, Mail, Phone, UserRound } from "lucide-react";
 import { apiRequest } from "@/lib/format";
+import { GoogleSignInButton, mapGoogleOAuthError } from "./GoogleSignInButton";
 import { TurnstileField } from "./TurnstileField";
 import { BusyButtonContent } from "./UiPrimitives";
 
-export function MemberRegisterClient() {
+export function MemberRegisterClient({ initialErrorCode }: { initialErrorCode?: string }) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -19,7 +20,7 @@ export function MemberRegisterClient() {
   const [turnstileToken, setTurnstileToken] = useState("");
   const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => mapGoogleOAuthError(initialErrorCode));
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -105,7 +106,9 @@ export function MemberRegisterClient() {
           </div>
         ) : null}
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-5">
+        <GoogleSignInButton source="register" />
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
           <div className="hidden" aria-hidden="true">
             <label>
               Leave empty

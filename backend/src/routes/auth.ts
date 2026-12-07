@@ -1,8 +1,10 @@
-import { Router } from "express";
+import crypto from "node:crypto";
+import { Router, type Request } from "express";
 import { z } from "zod";
 import {
   clearSessionCookie,
   getMemberCookieName,
+  parseCookieValue,
   parseSessionCookie,
   setSessionCookie,
 } from "@/auth/cookies";
@@ -21,6 +23,7 @@ import { getEnv } from "@/config/env";
 import {
   listOwnSessions,
   loginMemberWithPassword,
+  loginOrRegisterMemberWithGoogle,
   NotFoundError,
   registerMemberAccount,
   requestMemberPasswordReset,
@@ -240,5 +243,162 @@ authRouter.delete("/api/auth/sessions", async (req, res) => {
       return res.status(404).json({ error: err.message });
     }
     return res.status(500).json({ error: "Unable to revoke session" });
+  }
+});
+
+const GOOGLE_STATE_COOKIE = "lp_google_oauth_state";
+
+function sanitizeNextPath(raw: unknown): string {
+  if (typeof raw !== "string") return "/account";
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/admin")) {
+    return "/account";
+  }
+  return trimmed;
+}
+
+function resolvePublicOriginForRequest(req: Request): string {
+  const env = getEnv();
+  const allowed = getAllowedOrigins();
+  const forwardedHost = req.headers["x-forwarded-host"];
+  const hostStr = Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost;
+  if (hostStr) {
+    for (const origin of allowed) {
+      try {
+        const parsed = new URL(origin);
+        if (parsed.host === hostStr.trim()) {
+          return parsed.origin;
+        }
+      } catch {
+        // ignore invalid origin entry
+      }
+    }
+  }
+  return (env.NODE_ENV === "production" ? env.PUBLIC_ORIGIN : env.FRONTEND_ORIGIN).replace(/\/$/, "");
+}
+
+authRouter.get("/api/auth/google", (req, res) => {
+  const env = getEnv();
+  const origin = resolvePublicOriginForRequest(req);
+  const nextPath = sanitizeNextPath(req.query.next);
+  const source = req.query.source === "register" ? "/register" : "/login";
+
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    return res.redirect(302, `${origin}${source}?error=google_not_configured`);
+  }
+
+  const state = crypto.randomBytes(24).toString("base64url");
+  const cookiePayload = JSON.stringify({ state, next: nextPath, source });
+  setSessionCookie(res, GOOGLE_STATE_COOKIE, cookiePayload, {
+    maxAgeSeconds: 10 * 60,
+    sameSite: "lax",
+  });
+
+  const redirectUri = `${origin}/api/auth/google/callback`;
+  const params = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid email profile",
+    state,
+    prompt: "select_account",
+  });
+
+  applyHeaders(res, NO_STORE_HEADERS);
+  return res.redirect(302, `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+authRouter.get("/api/auth/google/callback", async (req, res) => {
+  const env = getEnv();
+  const origin = resolvePublicOriginForRequest(req);
+  const rawStateCookie = parseCookieValue(req, GOOGLE_STATE_COOKIE);
+  clearSessionCookie(res, GOOGLE_STATE_COOKIE, "lax");
+
+  let expectedState = "";
+  let nextPath = "/account";
+  let source: "/login" | "/register" = "/login";
+  if (rawStateCookie) {
+    try {
+      const parsed = JSON.parse(rawStateCookie) as {
+        state?: string;
+        next?: string;
+        source?: string;
+      };
+      expectedState = parsed.state ?? "";
+      nextPath = sanitizeNextPath(parsed.next);
+      source = parsed.source === "/register" ? "/register" : "/login";
+    } catch {
+      expectedState = "";
+    }
+  }
+
+  if (req.query.error) {
+    return res.redirect(302, `${origin}${source}?error=google_cancelled`);
+  }
+
+  const code = typeof req.query.code === "string" ? req.query.code : "";
+  const returnedState = typeof req.query.state === "string" ? req.query.state : "";
+
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    return res.redirect(302, `${origin}${source}?error=google_not_configured`);
+  }
+  if (!code || !expectedState || returnedState !== expectedState) {
+    return res.redirect(302, `${origin}${source}?error=google_state_invalid`);
+  }
+
+  try {
+    const redirectUri = `${origin}/api/auth/google/callback`;
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }),
+    });
+    if (!tokenRes.ok) {
+      return res.redirect(302, `${origin}${source}?error=google_failed`);
+    }
+    const tokenJson = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      return res.redirect(302, `${origin}${source}?error=google_failed`);
+    }
+
+    const userRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+    });
+    if (!userRes.ok) {
+      return res.redirect(302, `${origin}${source}?error=google_failed`);
+    }
+    const userJson = (await userRes.json()) as {
+      email?: string;
+      email_verified?: boolean;
+      name?: string;
+    };
+    if (!userJson.email || userJson.email_verified === false) {
+      return res.redirect(302, `${origin}${source}?error=google_email_unverified`);
+    }
+
+    const principal = buildAnonymousPrincipal(req);
+    const previousToken = parseSessionCookie(req, "member") ?? undefined;
+    const result = await loginOrRegisterMemberWithGoogle(principal, {
+      email: userJson.email,
+      fullName: userJson.name ?? userJson.email.split("@")[0] ?? "Member",
+      previousSessionToken: previousToken,
+    });
+
+    applyHeaders(res, NO_STORE_HEADERS);
+    setSessionCookie(res, getMemberCookieName(), result.sessionToken, {
+      maxAgeSeconds: 30 * 24 * 60 * 60,
+      sameSite: "lax",
+    });
+
+    const destination = result.needsPhone || result.isNewUser ? "/account/profiles/new" : nextPath;
+    return res.redirect(302, `${origin}${destination}`);
+  } catch {
+    return res.redirect(302, `${origin}${source}?error=google_failed`);
   }
 });

@@ -106,6 +106,7 @@ export interface MemberDashboardSummary {
     updatedAt: number;
   }>;
   unreadNotificationsCount: number;
+  needsPhone?: boolean;
 }
 
 export interface MemberProfileDetail {
@@ -165,6 +166,9 @@ export interface MemberProfileDetail {
     churchDiocese: string | null;
     highestQualificationId: string | null;
     institution: string | null;
+    yearOfPassing?: string | null;
+    currentCity?: string | null;
+    workCity?: string | null;
     additionalQualifications: string | null;
     designation: string | null;
     employer: string | null;
@@ -266,6 +270,68 @@ export interface AdminUserProfileItem {
   photoCount: number;
   approvedPhotoCount: number;
   primaryPhotoPreviewUrl: string | null;
+  amountPaidPaise: number;
+  amountPendingPaise: number;
+  feeTotalPaise: number;
+  paymentStatus: "Paid" | "Pending";
+  biodataSubmitted: boolean;
+}
+
+export interface PublicMatchProfileCard {
+  profileId: string;
+  refCode: string;
+  displayName: string;
+  gender: string;
+  ageYears: number;
+  heightCm: number | null;
+  maritalStatus: string;
+  motherTongueLabel: string | null;
+  currentCity: string | null;
+  educationSummary: string | null;
+  college: string | null;
+  occupationSummary: string | null;
+  designation: string | null;
+  employer: string | null;
+  hobbies: string | null;
+  personality: string | null;
+  lifestyle: string | null;
+  familyValues: string | null;
+  fatherOccupation: string | null;
+  motherOccupation: string | null;
+  siblings: string | null;
+  nativePlace: string | null;
+  photoUrl: string | null;
+}
+
+export interface MemberMatchRequestItem {
+  requestId: string;
+  fromProfileId: string;
+  toProfileId: string;
+  actionType: "like" | "accept";
+  status: string;
+  createdAt: number;
+  otherProfile: PublicMatchProfileCard;
+}
+
+export interface FindMatchesPayload {
+  isApproved: boolean;
+  eligibleProfiles: PublicMatchProfileCard[];
+  incomingRequests: MemberMatchRequestItem[];
+  sentRequests: Array<{ requestId: string; toProfileId: string; actionType: string; status: string }>;
+}
+
+export interface AdminMatchRequestRow {
+  requestId: string;
+  fromProfileId: string;
+  fromRefCode: string;
+  fromName: string;
+  toProfileId: string;
+  toRefCode: string;
+  toName: string;
+  actionType: "like" | "accept";
+  status: string;
+  createdAt: number;
+  sentAt: number | null;
 }
 
 export interface StaffCaseWorkspace {
@@ -381,6 +447,7 @@ export interface StaffLedgerData {
     id: string;
     caseId: string;
     refCode: string;
+    subjectName?: string | null;
     planId: string;
     planName: string;
     amountPaise: number;
@@ -416,6 +483,7 @@ export interface StaffLedgerData {
   selectableCases: Array<{
     id: string;
     refCode: string;
+    subjectName?: string | null;
     state: string;
     planId: string | null;
   }>;

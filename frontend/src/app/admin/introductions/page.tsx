@@ -2,14 +2,15 @@ import { AdminIntroductionsClient } from "@/components/AdminIntroductionsClient"
 import { AdminShell } from "@/components/AdminShell";
 import { AccessDeniedCard } from "@/components/UiPrimitives";
 import { loadAdminSsrPage } from "@/lib/adminSsr";
-import type { StaffIntroductionItem } from "@/lib/contracts";
+import type { AdminMatchRequestRow, StaffIntroductionItem } from "@/lib/contracts";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminIntroductionsPage() {
-  const loaded = await loadAdminSsrPage<StaffIntroductionItem[]>(
-    "/api/internal/ssr/admin/introductions",
-  );
+  const loaded = await loadAdminSsrPage<{
+    introductions: StaffIntroductionItem[];
+    matchRequests: AdminMatchRequestRow[];
+  }>("/api/internal/ssr/admin/introductions");
 
   return (
     <AdminShell
@@ -20,7 +21,8 @@ export default async function AdminIntroductionsPage() {
       {loaded.ok ? (
         <AdminIntroductionsClient
           csrfToken={loaded.shell.csrfToken}
-          initialItems={loaded.data}
+          initialItems={loaded.data.introductions}
+          initialMatchRequests={loaded.data.matchRequests}
         />
       ) : (
         <AccessDeniedCard message={loaded.deniedMessage} />

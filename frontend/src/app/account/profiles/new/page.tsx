@@ -173,6 +173,7 @@ export default async function ProfilePage() {
         csrfToken={draftRes.csrfToken}
         lookups={lookupsRes.lookups}
         initialDraft={draftRes.draft}
+        needsPhone={Boolean(overviewRes.dashboard.needsPhone)}
       />
     </MemberShell>
   );

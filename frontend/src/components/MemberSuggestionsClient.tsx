@@ -1,8 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { Heart, X } from "lucide-react";
-import { apiRequest, BRAND_CONTACT, formatHeightCm, formatIstDateTime } from "@/lib/format";
+import { useMemo, useState } from "react";
+import { Check, Clock, Eye, Heart, Sparkles, X } from "lucide-react";
+import type {
+  FindMatchesPayload,
+  MemberMatchRequestItem,
+  PublicMatchProfileCard,
+} from "@/lib/contracts";
+import { apiRequest, formatHeightCm, formatIstDateTime } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
 import { EmptyStateCard, StatusBadge } from "./UiPrimitives";
 
@@ -25,39 +30,147 @@ export function MemberSuggestionsClient({
   casesWithOpen,
   selectedCaseId,
   initialItems,
+  findMatches,
 }: {
   csrfToken: string;
   casesWithOpen: Array<{ caseId: string; refCode: string; subjectName: string }>;
   selectedCaseId: string | null;
   initialItems: SuggestionCardItem[];
+  findMatches: FindMatchesPayload;
 }) {
   const { pushToast } = useAppShell();
-  const [items, setItems] = useState(initialItems);
+  const [tab, setTab] = useState<"browse" | "incoming">(
+    findMatches.incomingRequests.length > 0 ? "incoming" : "browse",
+  );
+  const [sentMap, setSentMap] = useState<Map<string, { actionType: string; status: string }>>(
+    () =>
+      new Map(
+        findMatches.sentRequests.map((s) => [
+          s.toProfileId,
+          { actionType: s.actionType, status: s.status },
+        ]),
+      ),
+  );
+  const [incoming, setIncoming] = useState<MemberMatchRequestItem[]>(findMatches.incomingRequests);
+  const [curatedItems, setCuratedItems] = useState(initialItems);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [viewProfile, setViewProfile] = useState<PublicMatchProfileCard | null>(null);
 
-  const respond = async (suggestionId: string, interested: boolean) => {
-    const previous = items;
+  // Filters (Steps 38)
+  const [minAge, setMinAge] = useState("");
+  const [maxAge, setMaxAge] = useState("");
+  const [minHeight, setMinHeight] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
+  const [tongueFilter, setTongueFilter] = useState("");
+  const [eduFilter, setEduFilter] = useState("");
+  const [occFilter, setOccFilter] = useState("");
+  const [maritalFilter, setMaritalFilter] = useState("");
+
+  const filteredProfiles = useMemo(() => {
+    return findMatches.eligibleProfiles.filter((p) => {
+      if (minAge && p.ageYears < Number(minAge)) return false;
+      if (maxAge && p.ageYears > Number(maxAge)) return false;
+      if (minHeight && (p.heightCm ?? 0) < Number(minHeight)) return false;
+      if (cityFilter && !(p.currentCity ?? "").toLowerCase().includes(cityFilter.toLowerCase())) {
+        return false;
+      }
+      if (
+        tongueFilter &&
+        !(p.motherTongueLabel ?? "").toLowerCase().includes(tongueFilter.toLowerCase())
+      ) {
+        return false;
+      }
+      if (eduFilter && !(p.educationSummary ?? "").toLowerCase().includes(eduFilter.toLowerCase())) {
+        return false;
+      }
+      if (occFilter && !(p.occupationSummary ?? "").toLowerCase().includes(occFilter.toLowerCase())) {
+        return false;
+      }
+      if (maritalFilter && p.maritalStatus !== maritalFilter) return false;
+      return true;
+    });
+  }, [
+    findMatches.eligibleProfiles,
+    minAge,
+    maxAge,
+    minHeight,
+    cityFilter,
+    tongueFilter,
+    eduFilter,
+    occFilter,
+    maritalFilter,
+  ]);
+
+  const sendMatchAction = async (targetProfileId: string, actionType: "like" | "accept") => {
+    if (!selectedCaseId) return;
+    setBusyId(targetProfileId);
+    try {
+      const res = await apiRequest<{ status: string }>("/api/account/find-matches", {
+        method: "POST",
+        csrfToken,
+        body: { caseId: selectedCaseId, targetProfileId, actionType },
+      });
+      setSentMap((prev) => new Map(prev).set(targetProfileId, { actionType, status: res.status }));
+      pushToast(
+        actionType === "accept"
+          ? "Acceptance sent to Admin for review."
+          : "Like sent to Admin for review.",
+        "success",
+      );
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Could not send request.", "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const respondIncoming = async (requestId: string, decision: "accept" | "reject" | "pending") => {
+    setBusyId(requestId);
+    try {
+      const res = await apiRequest<{ status: string; mutualAcceptance: boolean }>(
+        "/api/account/find-matches/respond",
+        {
+          method: "POST",
+          csrfToken,
+          body: { requestId, decision },
+        },
+      );
+      if (decision === "reject") {
+        setIncoming((prev) => prev.filter((r) => r.requestId !== requestId));
+        pushToast("Request closed.", "info");
+      } else {
+        setIncoming((prev) =>
+          prev.map((r) => (r.requestId === requestId ? { ...r, status: res.status } : r)),
+        );
+        pushToast(
+          res.mutualAcceptance
+            ? "Mutual Acceptance recorded! Our office will schedule your visit."
+            : "Kept pending.",
+          "success",
+        );
+      }
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Could not update response.", "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const respondCurated = async (suggestionId: string, interested: boolean) => {
     setBusyId(suggestionId);
-    // Optimistic state update
-    setItems((prev) =>
-      interested
-        ? prev.map((it) => (it.suggestionId === suggestionId ? { ...it, status: "interested" } : it))
-        : prev.filter((it) => it.suggestionId !== suggestionId),
-    );
     try {
       await apiRequest("/api/account/suggestions", {
         method: "POST",
         csrfToken,
         body: { suggestionId, interested },
       });
-      pushToast(
+      setCuratedItems((prev) =>
         interested
-          ? "Interest noted. Our desk will coordinate with the other party."
-          : "Suggestion passed.",
-        "success",
+          ? prev.map((it) => (it.suggestionId === suggestionId ? { ...it, status: "interested" } : it))
+          : prev.filter((it) => it.suggestionId !== suggestionId),
       );
+      pushToast(interested ? "Interest noted." : "Suggestion passed.", "success");
     } catch (err) {
-      setItems(previous);
       pushToast(err instanceof Error ? err.message : "Could not record response.", "error");
     } finally {
       setBusyId(null);
@@ -66,49 +179,338 @@ export function MemberSuggestionsClient({
 
   return (
     <div className="space-y-6">
-      <header className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent-gold-text)]">
-          Curated Introductions
-        </p>
-        <h1 className="mt-1 font-display text-3xl font-semibold">Match Suggestions</h1>
-        <p className="mt-2 text-sm text-[var(--ink-secondary)]">
-          To protect everyone&apos;s privacy, only non-identifying summaries are shown here. Contact
-          details are shared on a call only after both sides explicitly consent.
-        </p>
+      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end">
+        <div>
+          <p className="lp-eyebrow">Matchmaking</p>
+          <h1 className="mt-1 !text-3xl">Find Matches</h1>
+          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+            Browse approved profiles (personal contact details remain hidden until mutual office
+            visit).
+          </p>
+          {casesWithOpen.length > 1 ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {casesWithOpen.map((c) => (
+                <a
+                  key={c.caseId}
+                  href={`/account/suggestions?caseId=${encodeURIComponent(c.caseId)}`}
+                  className={`rounded-lg border px-3 py-1 text-xs font-medium ${
+                    c.caseId === selectedCaseId
+                      ? "border-[var(--accent-gold)] bg-[var(--accent-gold-soft)]"
+                      : "border-[var(--border-subtle)] bg-white"
+                  }`}
+                >
+                  {c.subjectName} ({c.refCode})
+                </a>
+              ))}
+            </div>
+          ) : null}
+        </div>
 
-        {casesWithOpen.length > 1 ? (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {casesWithOpen.map((c) => (
-              <a
-                key={c.caseId}
-                href={`/account/suggestions?caseId=${encodeURIComponent(c.caseId)}`}
-                className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold ${
-                  c.caseId === selectedCaseId
-                    ? "border-[var(--accent-gold)] bg-[var(--accent-gold-soft)]"
-                    : "border-[var(--border-subtle)]"
-                }`}
-              >
-                {c.subjectName} ({c.refCode})
-              </a>
-            ))}
-          </div>
-        ) : null}
+        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+          <button
+            type="button"
+            onClick={() => setTab("browse")}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+              tab === "browse"
+                ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            }`}
+          >
+            Browse ({filteredProfiles.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("incoming")}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+              tab === "incoming"
+                ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            }`}
+          >
+            Incoming Requests ({incoming.length})
+          </button>
+        </div>
       </header>
 
-      {items.length === 0 ? (
+      {!findMatches.isApproved ? (
         <EmptyStateCard
-          title="No match suggestions pending"
-          description="Once your profile is active and our matchmaker screens compatible families, approved summaries will appear here."
+          title="Profile approval required to browse matches"
+          description="Once your biodata is submitted and approved by Admin, eligible profiles will appear here."
           actionHref="/account"
-          actionLabel="Return to Dashboard"
+          actionLabel="Back to Overview"
+        />
+      ) : tab === "browse" ? (
+        <div className="space-y-5">
+          {/* Filters */}
+          <section className="lp-card grid gap-3 p-4 text-xs sm:grid-cols-4 lg:grid-cols-8">
+            <input
+              type="number"
+              min={18}
+              max={80}
+              placeholder="Min Age"
+              value={minAge}
+              onChange={(e) => setMinAge(e.target.value)}
+              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
+            />
+            <input
+              type="number"
+              min={18}
+              max={80}
+              placeholder="Max Age"
+              value={maxAge}
+              onChange={(e) => setMaxAge(e.target.value)}
+              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
+            />
+            <input
+              type="number"
+              min={120}
+              max={230}
+              placeholder="Min Height (cm)"
+              value={minHeight}
+              onChange={(e) => setMinHeight(e.target.value)}
+              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
+            />
+            <input
+              type="text"
+              placeholder="City"
+              value={cityFilter}
+              onChange={(e) => setCityFilter(e.target.value)}
+              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
+            />
+            <input
+              type="text"
+              placeholder="Mother Tongue"
+              value={tongueFilter}
+              onChange={(e) => setTongueFilter(e.target.value)}
+              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
+            />
+            <input
+              type="text"
+              placeholder="Education"
+              value={eduFilter}
+              onChange={(e) => setEduFilter(e.target.value)}
+              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
+            />
+            <input
+              type="text"
+              placeholder="Occupation"
+              value={occFilter}
+              onChange={(e) => setOccFilter(e.target.value)}
+              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
+            />
+            <select
+              value={maritalFilter}
+              onChange={(e) => setMaritalFilter(e.target.value)}
+              aria-label="Marital status filter"
+              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
+            >
+              <option value="">All Marital</option>
+              <option value="never_married">Never Married</option>
+              <option value="divorced">Divorced</option>
+              <option value="widowed">Widowed</option>
+            </select>
+          </section>
+
+          {filteredProfiles.length === 0 ? (
+            <EmptyStateCard
+              title="No matching profiles found"
+              description="Try adjusting your age, city, education, or occupation filters."
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {filteredProfiles.map((p) => {
+                const sent = sentMap.get(p.profileId);
+                return (
+                  <article key={p.profileId} className="lp-card flex flex-col justify-between p-5">
+                    <div>
+                      <div className="flex items-start gap-3">
+                        {p.photoUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={p.photoUrl}
+                            alt={p.displayName}
+                            className="h-14 w-14 shrink-0 rounded-xl border border-[var(--accent-gold-light)] object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-subtle)] font-display text-lg font-semibold text-[var(--accent-gold-text)]">
+                            {p.displayName.slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <h2 className="truncate font-display text-lg font-semibold text-[var(--ink-primary)]">
+                              {p.displayName}
+                            </h2>
+                            <span className="font-mono text-[10px] text-[var(--accent-gold-text)]">
+                              {p.refCode}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[var(--ink-secondary)]">
+                            {p.ageYears} yrs · {formatHeightCm(p.heightCm)} ·{" "}
+                            <span className="capitalize">
+                              {p.maritalStatus.replaceAll("_", " ")}
+                            </span>
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-[var(--ink-muted)]">
+                            {[p.currentCity, p.motherTongueLabel].filter(Boolean).join(" · ") || "—"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 space-y-1 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--ink-secondary)]">
+                        <p className="truncate">
+                          <span className="font-medium text-[var(--ink-primary)]">Education:</span>{" "}
+                          {p.educationSummary ?? "—"}
+                        </p>
+                        <p className="truncate">
+                          <span className="font-medium text-[var(--ink-primary)]">Occupation:</span>{" "}
+                          {p.occupationSummary ?? "—"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setViewProfile(p)}
+                        className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[34px] !px-3 !text-xs"
+                      >
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>View</span>
+                      </button>
+
+                      {sent ? (
+                        <span className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[var(--accent-gold-soft)] px-2.5 py-1 text-[11px] font-semibold capitalize text-[var(--accent-gold-text)]">
+                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                          {sent.actionType} ({sent.status})
+                        </span>
+                      ) : (
+                        <div className="ml-auto flex gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busyId === p.profileId}
+                            onClick={() => void sendMatchAction(p.profileId, "like")}
+                            className="lp-btn lp-btn-secondary lp-btn-sm !min-h-[34px] !px-3 !text-xs"
+                          >
+                            <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Like</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === p.profileId}
+                            onClick={() => void sendMatchAction(p.profileId, "accept")}
+                            className="lp-btn lp-btn-primary lp-btn-sm !min-h-[34px] !px-3 !text-xs"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Accept</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : incoming.length === 0 && curatedItems.length === 0 ? (
+        <EmptyStateCard
+          title="No incoming interest requests"
+          description="When another member sends an interest and Admin forwards it, it will appear here."
         />
       ) : (
-        <div className="grid gap-5 md:grid-cols-2">
-          {items.map((item) => (
-            <article
-              key={item.suggestionId}
-              className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]"
-            >
+        <div className="grid gap-4 md:grid-cols-2">
+          {incoming.map((req) => (
+            <article key={req.requestId} className="lp-card flex flex-col justify-between p-5">
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
+                      {req.otherProfile.displayName}
+                    </h2>
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      {req.otherProfile.refCode} · Sent {formatIstDateTime(req.createdAt)}
+                    </p>
+                  </div>
+                  <StatusBadge label={req.status} />
+                </div>
+
+                <dl className="mt-3 grid grid-cols-2 gap-2 text-xs text-[var(--ink-secondary)]">
+                  <div>
+                    <dt className="text-[var(--ink-muted)]">Age / Height</dt>
+                    <dd className="font-medium text-[var(--ink-primary)]">
+                      {req.otherProfile.ageYears} yrs · {formatHeightCm(req.otherProfile.heightCm)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--ink-muted)]">City</dt>
+                    <dd className="font-medium text-[var(--ink-primary)]">
+                      {req.otherProfile.currentCity ?? "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--ink-muted)]">Education</dt>
+                    <dd className="font-medium text-[var(--ink-primary)]">
+                      {req.otherProfile.educationSummary ?? "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--ink-muted)]">Occupation</dt>
+                    <dd className="font-medium text-[var(--ink-primary)]">
+                      {req.otherProfile.occupationSummary ?? "—"}
+                    </dd>
+                  </div>
+                </dl>
+
+                <button
+                  type="button"
+                  onClick={() => setViewProfile(req.otherProfile)}
+                  className="mt-3 text-xs font-semibold text-[var(--accent-gold-text)] underline underline-offset-2"
+                >
+                  View Full Biodata (Contact Info Hidden)
+                </button>
+              </div>
+
+              {req.status === "mutual_acceptance" ? (
+                <p className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-xs font-medium text-[#2e7d4f]">
+                  Mutual Acceptance! Our office will contact both families to schedule an office visit.
+                </p>
+              ) : (
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-3">
+                  <button
+                    type="button"
+                    disabled={busyId === req.requestId}
+                    onClick={() => void respondIncoming(req.requestId, "accept")}
+                    className="lp-btn lp-btn-primary lp-btn-sm flex-1 !min-h-[36px] !text-xs"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Accept</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === req.requestId}
+                    onClick={() => void respondIncoming(req.requestId, "pending")}
+                    className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[36px] !text-xs"
+                  >
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Keep Pending</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === req.requestId}
+                    onClick={() => void respondIncoming(req.requestId, "reject")}
+                    className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[36px] !text-xs text-[#b43c3c]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reject</span>
+                  </button>
+                </div>
+              )}
+            </article>
+          ))}
+
+          {curatedItems.map((item) => (
+            <article key={item.suggestionId} className="lp-card flex flex-col justify-between p-5">
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs text-[var(--ink-muted)]">
@@ -116,67 +518,105 @@ export function MemberSuggestionsClient({
                   </span>
                   <StatusBadge label={item.status} />
                 </div>
-
-                <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <dt className="text-xs text-[var(--ink-muted)]">Self-Declared Age</dt>
-                    <dd className="font-semibold">{item.summary.ageYears} yrs</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--ink-muted)]">Height</dt>
-                    <dd className="font-semibold">{formatHeightCm(item.summary.heightCm)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--ink-muted)]">Community</dt>
-                    <dd className="font-semibold">{item.summary.communityLabel}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--ink-muted)]">Region</dt>
-                    <dd className="font-semibold">{item.summary.regionLabel}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--ink-muted)]">Education</dt>
-                    <dd className="font-semibold">{item.summary.educationLabel}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--ink-muted)]">Occupation</dt>
-                    <dd className="font-semibold">{item.summary.occupationLabel}</dd>
-                  </div>
-                </dl>
+                <p className="mt-2 text-sm font-semibold">
+                  {item.summary.ageYears} yrs · {formatHeightCm(item.summary.heightCm)} ·{" "}
+                  {item.summary.regionLabel}
+                </p>
+                <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+                  {item.summary.educationLabel} · {item.summary.occupationLabel}
+                </p>
               </div>
-
               {item.status === "sent" ? (
-                <div className="mt-5 flex gap-3 border-t border-[var(--border-subtle)] pt-4">
+                <div className="mt-4 flex gap-2">
                   <button
                     type="button"
                     disabled={busyId === item.suggestionId}
-                    onClick={() => void respond(item.suggestionId, true)}
+                    onClick={() => void respondCurated(item.suggestionId, true)}
                     className="lp-btn lp-btn-primary lp-btn-sm flex-1"
                   >
-                    <Heart className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Interested</span>
+                    Accept
                   </button>
                   <button
                     type="button"
                     disabled={busyId === item.suggestionId}
-                    onClick={() => void respond(item.suggestionId, false)}
-                    className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold hover:bg-[var(--bg-surface-subtle)] disabled:opacity-50"
+                    onClick={() => void respondCurated(item.suggestionId, false)}
+                    className="lp-btn lp-btn-quiet lp-btn-sm flex-1"
                   >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Not for us</span>
+                    Reject
                   </button>
                 </div>
-              ) : (
-                <p className="mt-5 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--ink-secondary)]">
-                  Interest recorded. Our desk will reach out once the other family responds.
-                </p>
-              )}
+              ) : null}
             </article>
           ))}
         </div>
       )}
 
-      <p className="text-xs text-[var(--ink-muted)]">{BRAND_CONTACT.selfDeclaredAgeNotice}</p>
+      {/* Profile Detail Modal (Contact Details Explicitly Hidden) */}
+      {viewProfile ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Profile biodata preview"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="lp-card max-h-[90vh] w-full max-w-2xl overflow-y-auto p-6">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-[var(--ink-primary)]">
+                  {viewProfile.displayName}
+                </h2>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  {viewProfile.refCode} · {viewProfile.ageYears} yrs ·{" "}
+                  {formatHeightCm(viewProfile.heightCm)} ·{" "}
+                  <span className="capitalize">{viewProfile.maritalStatus.replaceAll("_", " ")}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewProfile(null)}
+                aria-label="Close profile preview"
+                className="lp-btn-quiet p-1.5"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-4 text-xs sm:grid-cols-2">
+              <div>
+                <p className="font-semibold text-[var(--ink-primary)]">Personal &amp; Career</p>
+                <ul className="mt-1.5 space-y-1 text-[var(--ink-secondary)]">
+                  <li>City: {viewProfile.currentCity ?? "—"}</li>
+                  <li>Mother Tongue: {viewProfile.motherTongueLabel ?? "—"}</li>
+                  <li>Education: {viewProfile.educationSummary ?? "—"}</li>
+                  <li>College: {viewProfile.college ?? "—"}</li>
+                  <li>Occupation: {viewProfile.occupationSummary ?? "—"}</li>
+                  <li>
+                    Role / Employer:{" "}
+                    {[viewProfile.designation, viewProfile.employer].filter(Boolean).join(" at ") ||
+                      "—"}
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <p className="font-semibold text-[var(--ink-primary)]">Family &amp; About</p>
+                <ul className="mt-1.5 space-y-1 text-[var(--ink-secondary)]">
+                  <li>Father&apos;s Occupation: {viewProfile.fatherOccupation ?? "—"}</li>
+                  <li>Mother&apos;s Occupation: {viewProfile.motherOccupation ?? "—"}</li>
+                  <li>Siblings: {viewProfile.siblings ?? "—"}</li>
+                  <li>Native Place: {viewProfile.nativePlace ?? "—"}</li>
+                  <li>Hobbies: {viewProfile.hobbies ?? "—"}</li>
+                  <li>Family Values: {viewProfile.familyValues ?? "—"}</li>
+                </ul>
+              </div>
+            </div>
+
+            <p className="mt-4 rounded-xl bg-[var(--bg-surface-subtle)] px-3.5 py-2.5 text-[11px] text-[var(--ink-muted)]">
+              Personal contact details (mobile, WhatsApp, email) are hidden and shared only at the
+              matrimonial office after mutual acceptance.
+            </p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

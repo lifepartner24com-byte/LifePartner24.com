@@ -22,6 +22,7 @@ const FORWARD_RES_HEADERS = [
   "content-disposition",
   "content-type",
   "cross-origin-resource-policy",
+  "location",
   "retry-after",
   "x-content-type-options",
 ];

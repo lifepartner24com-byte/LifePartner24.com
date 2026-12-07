@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { StaffIntroductionItem } from "@/lib/contracts";
+import type { AdminMatchRequestRow, StaffIntroductionItem } from "@/lib/contracts";
 import { apiRequest, formatIstDateTime } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
 import { EmptyStateCard, StatusBadge } from "./UiPrimitives";
@@ -11,12 +11,15 @@ type IntroItem = StaffIntroductionItem;
 export function AdminIntroductionsClient({
   csrfToken,
   initialItems,
+  initialMatchRequests = [],
 }: {
   csrfToken: string;
   initialItems: IntroItem[];
+  initialMatchRequests?: AdminMatchRequestRow[];
 }) {
   const { pushToast } = useAppShell();
   const [items, setItems] = useState(initialItems);
+  const [matchRequests, setMatchRequests] = useState(initialMatchRequests);
   const [shareIntroId, setShareIntroId] = useState<string | null>(null);
   const [aConsentId, setAConsentId] = useState("");
   const [bConsentId, setBConsentId] = useState("");
@@ -26,8 +29,29 @@ export function AdminIntroductionsClient({
   const [busy, setBusy] = useState(false);
 
   const reload = async () => {
-    const res = await apiRequest<{ introductions: IntroItem[] }>("/api/admin/introductions");
+    const res = await apiRequest<{
+      introductions: IntroItem[];
+      matchRequests?: AdminMatchRequestRow[];
+    }>("/api/admin/introductions");
     setItems(res.introductions);
+    if (res.matchRequests) setMatchRequests(res.matchRequests);
+  };
+
+  const sendInterestNotification = async (requestId: string) => {
+    setBusy(true);
+    try {
+      await apiRequest("/api/admin/introductions", {
+        method: "POST",
+        csrfToken,
+        body: { action: "send_interest_notification", requestId },
+      });
+      await reload();
+      pushToast("Interest notification sent to selected member.", "success");
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Could not send notification.", "error");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const shareDetails = async (e: FormEvent) => {
@@ -88,58 +112,147 @@ export function AdminIntroductionsClient({
     <div className="space-y-6">
       <header className="border-b border-[var(--border-subtle)] pb-5">
         <p className="lp-eyebrow">Matchmaking Coordination</p>
-        <h1 className="mt-1 !text-3xl">Introductions Queue</h1>
+        <h1 className="mt-1 !text-3xl">Match Requests &amp; Introductions</h1>
         <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-          Counterparty contact details require verified mutual consent IDs for both families before
-          sharing.
+          Review member Like/Accept requests, send interest notifications, and schedule office
+          visits upon mutual acceptance.
         </p>
       </header>
 
-      {items.length === 0 ? (
-        <EmptyStateCard
-          title="No active introductions"
-          description="Member interests and consented introductions appear here."
-        />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {items.map((intro) => (
-            <section key={intro.id} className="lp-card flex flex-col justify-between p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="font-mono text-xs font-semibold text-[var(--ink-primary)]">
-                    Intro {intro.id.slice(0, 10)}
-                  </span>
-                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                    Updated {formatIstDateTime(intro.updatedAt)}
-                  </p>
-                </div>
-                <StatusBadge label={intro.state} />
-              </div>
+      <section className="space-y-3">
+        <h2 className="text-xs font-semibold tracking-[0.16em] text-[var(--ink-muted)] uppercase">
+          Member Match Requests ({matchRequests.length})
+        </h2>
+        {matchRequests.length === 0 ? (
+          <EmptyStateCard
+            title="No match requests yet"
+            description="When approved members click Like or Accept on a profile, requests appear here."
+          />
+        ) : (
+          <div className="lp-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)]">
+                  <tr>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Interested Member
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Selected Member
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Action
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Date &amp; Time
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Status
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]">
+                  {matchRequests.map((req) => (
+                    <tr key={req.requestId} className="align-middle">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-[var(--ink-primary)]">{req.fromName}</p>
+                        <p className="font-mono text-[11px] text-[var(--accent-gold-text)]">
+                          {req.fromRefCode}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-[var(--ink-primary)]">{req.toName}</p>
+                        <p className="font-mono text-[11px] text-[var(--accent-gold-text)]">
+                          {req.toRefCode}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 capitalize font-medium text-[var(--ink-primary)]">
+                        {req.actionType}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap tabular-nums text-[var(--ink-muted)]">
+                        {formatIstDateTime(req.createdAt)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <StatusBadge label={req.status} />
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {req.status === "requested" ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void sendInterestNotification(req.requestId)}
+                            className="lp-btn lp-btn-primary lp-btn-sm !min-h-[30px] !px-3 !text-[11px]"
+                          >
+                            Send Interest Notification
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-[var(--ink-muted)]">
+                            {req.sentAt ? `Sent ${formatIstDateTime(req.sentAt)}` : "Processed"}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
 
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-3.5">
-                {["flagged", "b_contacted", "consented"].includes(intro.state) ? (
-                  <button
-                    type="button"
-                    onClick={() => setShareIntroId(intro.id)}
-                    className="lp-btn lp-btn-primary lp-btn-sm"
-                  >
-                    Share Details (Requires Both Consent IDs)
-                  </button>
-                ) : null}
-                {["consented", "shared", "meeting"].includes(intro.state) ? (
-                  <button
-                    type="button"
-                    onClick={() => setScheduleIntroId(intro.id)}
-                    className="lp-btn lp-btn-quiet lp-btn-sm"
-                  >
-                    Schedule Meeting
-                  </button>
-                ) : null}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+      <section className="space-y-3">
+        <h2 className="text-xs font-semibold tracking-[0.16em] text-[var(--ink-muted)] uppercase">
+          Mutual Acceptance &amp; Introductions ({items.length})
+        </h2>
+        {items.length === 0 ? (
+          <EmptyStateCard
+            title="No mutual acceptances yet"
+            description="Mutual acceptances appear here to schedule office visits."
+          />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {items.map((intro) => (
+              <section key={intro.id} className="lp-card flex flex-col justify-between p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="font-mono text-xs font-semibold text-[var(--ink-primary)]">
+                      Intro {intro.id.slice(0, 10)}
+                    </span>
+                    <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                      Updated {formatIstDateTime(intro.updatedAt)}
+                    </p>
+                  </div>
+                  <StatusBadge label={intro.state} />
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-3.5">
+                  {["flagged", "b_contacted", "consented"].includes(intro.state) ? (
+                    <button
+                      type="button"
+                      onClick={() => setShareIntroId(intro.id)}
+                      className="lp-btn lp-btn-primary lp-btn-sm"
+                    >
+                      Share Details (Mutual Consent)
+                    </button>
+                  ) : null}
+                  {["consented", "shared", "meeting"].includes(intro.state) ? (
+                    <button
+                      type="button"
+                      onClick={() => setScheduleIntroId(intro.id)}
+                      className="lp-btn lp-btn-quiet lp-btn-sm"
+                    >
+                      Schedule Office Visit
+                    </button>
+                  ) : null}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </section>
 
       {shareIntroId ? (
         <form

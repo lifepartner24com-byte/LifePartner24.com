@@ -24,9 +24,11 @@ import {
   markMemberNotificationRead,
   requestAccountEmailVerification,
   requestCaseCallback,
+  respondToIncomingMatchRequest,
   respondToSuggestion,
   saveIntakeDraft,
   saveStage2Biodata,
+  submitMemberMatchRequest,
   submitStage1Case,
   toggleProfilePause,
   transitionCaseState,
@@ -155,6 +157,7 @@ const intakeSchema = z.object({
   preferredCallWindow: z.string().max(120).optional().nullable(),
   callLanguage: z.enum(["en", "te", "hi"]).optional().nullable(),
   subjectCannotConsent: z.boolean().optional(),
+  phone: z.string().min(10).max(20).optional(),
   declarationsAccepted: z.object({
     authorised: z.boolean(),
     adultKnows: z.boolean(),
@@ -331,6 +334,9 @@ const stage2Schema = z.object({
   churchDiocese: z.string().max(120).optional().nullable(),
   highestQualificationId: z.string().max(64).optional().nullable(),
   institution: z.string().max(140).optional().nullable(),
+  yearOfPassing: z.string().max(20).optional().nullable(),
+  currentCity: z.string().max(120).optional().nullable(),
+  workCity: z.string().max(120).optional().nullable(),
   additionalQualifications: z.string().max(240).optional().nullable(),
   designation: z.string().max(120).optional().nullable(),
   employer: z.string().max(120).optional().nullable(),
@@ -339,11 +345,17 @@ const stage2Schema = z.object({
   annualIncome: z.string().max(80).optional().nullable(),
   family: z
     .object({
+      fatherName: z.string().max(120).optional(),
       fatherOccupation: z.string().max(120).optional(),
+      motherName: z.string().max(120).optional(),
       motherOccupation: z.string().max(120).optional(),
-      siblings: z.string().max(160).optional(),
+      siblings: z.string().max(240).optional(),
       nativePlace: z.string().max(120).optional(),
-      familyValues: z.string().max(120).optional(),
+      familyValues: z.string().max(180).optional(),
+      personality: z.string().max(240).optional(),
+      lifestyle: z.string().max(180).optional(),
+      contactPerson: z.string().max(80).optional(),
+      contactEmail: z.string().max(160).optional(),
     })
     .optional()
     .nullable(),
@@ -534,5 +546,40 @@ accountRouter.post("/api/account/suggestions", async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     return handleApiError(res, err, "Unable to record suggestion response");
+  }
+});
+
+const findMatchActionSchema = z.object({
+  caseId: z.string().min(4).max(64),
+  targetProfileId: z.string().min(4).max(64),
+  actionType: z.enum(["like", "accept"]),
+});
+
+accountRouter.post("/api/account/find-matches", async (req, res) => {
+  try {
+    const { principal } = await requireMemberPrincipal(req, { checkCsrf: true });
+    const body = findMatchActionSchema.parse(req.body);
+    const result = await submitMemberMatchRequest(principal, body);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleApiError(res, err, "Unable to submit match interest");
+  }
+});
+
+const findMatchRespondSchema = z.object({
+  requestId: z.string().min(4).max(64),
+  decision: z.enum(["accept", "reject", "pending"]),
+});
+
+accountRouter.post("/api/account/find-matches/respond", async (req, res) => {
+  try {
+    const { principal } = await requireMemberPrincipal(req, { checkCsrf: true });
+    const body = findMatchRespondSchema.parse(req.body);
+    const result = await respondToIncomingMatchRequest(principal, body);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleApiError(res, err, "Unable to respond to match request");
   }
 });

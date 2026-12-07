@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { AlertTriangle, UserCheck } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import type { StaffQueueOverview, StaffQueueTab } from "@/lib/contracts";
 import { apiRequest, formatIstDateTime } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
@@ -19,17 +18,14 @@ const TABS: Array<{ key: StaffQueueTab; label: string }> = [
 ];
 
 export function AdminQueueClient({
-  csrfToken,
   initialData,
 }: {
   csrfToken: string;
   initialData: QueueData;
 }) {
-  const router = useRouter();
   const { pushToast } = useAppShell();
   const [data, setData] = useState(initialData);
   const [loadingTab, setLoadingTab] = useState<StaffQueueTab | null>(null);
-  const [busyCaseId, setBusyCaseId] = useState<string | null>(null);
 
   const switchTab = async (tab: StaffQueueTab) => {
     setLoadingTab(tab);
@@ -43,25 +39,6 @@ export function AdminQueueClient({
       );
     } finally {
       setLoadingTab(null);
-    }
-  };
-
-  const selfAssign = async (caseId: string) => {
-    setBusyCaseId(caseId);
-    try {
-      await apiRequest("/api/admin/queue", {
-        method: "POST",
-        csrfToken,
-        body: { caseId },
-      });
-      pushToast("Case picked up for handling.", "success");
-      const next = await apiRequest<QueueData>(`/api/admin/queue?tab=${data.tab}`);
-      setData(next);
-      router.refresh();
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Could not assign case.", "error");
-    } finally {
-      setBusyCaseId(null);
     }
   };
 
@@ -184,21 +161,6 @@ export function AdminQueueClient({
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
-                        {data.tab === "new" ||
-                        (!row.assignedDeskId && !row.assignedMatchmakerId) ? (
-                          <button
-                            type="button"
-                            disabled={busyCaseId === row.caseId}
-                            onClick={() => void selfAssign(row.caseId)}
-                            className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[30px] !px-2.5 !text-[11px]"
-                          >
-                            <UserCheck
-                              className="h-3.5 w-3.5 text-[var(--accent-gold-text)]"
-                              aria-hidden="true"
-                            />
-                            <span>Assign</span>
-                          </button>
-                        ) : null}
                         <Link
                           href={`/admin/cases/${encodeURIComponent(row.caseId)}`}
                           className="lp-btn lp-btn-primary lp-btn-sm !min-h-[30px] !px-3 !text-[11px]"

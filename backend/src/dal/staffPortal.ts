@@ -408,8 +408,12 @@ export async function listStaffLedgerEntries(
     }),
     cols.refunds.findAll({}, { sort: { recordedAt: -1 }, limit: 100 }),
     cols.cases.findAll(
-      { state: { $in: ["PaymentPending", "ConsentVerified"] } },
-      { limit: 100, projection: { _id: 0, id: 1, refCode: 1, state: 1, planId: 1 } },
+      { state: { $ne: "Closed" } },
+      {
+        limit: 100,
+        sort: { updatedAt: -1 },
+        projection: { _id: 0, id: 1, refCode: 1, state: 1, planId: 1, profileId: 1 },
+      },
     ),
     cols.plans.findAll(
       { active: 1 },
@@ -417,25 +421,47 @@ export async function listStaffLedgerEntries(
     ),
   ]);
 
-  const caseIds = [...new Set(rawEntries.map((e) => e.caseId))];
+  const caseIds = [...new Set([...rawEntries.map((e) => e.caseId), ...selectableCases.map((c) => c.id)])];
   const planIds = [...new Set(rawEntries.map((e) => e.planId))];
   const [caseDocs, planDocs] = await Promise.all([
     caseIds.length > 0
-      ? cols.cases.findAll({ id: { $in: caseIds } }, { projection: { id: 1, refCode: 1 } })
+      ? cols.cases.findAll(
+          { id: { $in: caseIds } },
+          { projection: { id: 1, refCode: 1, profileId: 1, accountId: 1 } },
+        )
       : Promise.resolve([]),
     planIds.length > 0
       ? cols.plans.findAll({ id: { $in: planIds } }, { projection: { id: 1, name: 1 } })
       : Promise.resolve([]),
   ]);
+  const profileIds = [...new Set(caseDocs.map((c) => c.profileId))];
+  const accountIds = [...new Set(caseDocs.map((c) => c.accountId))];
+  const [profileDocs, accountDocs] = await Promise.all([
+    profileIds.length > 0
+      ? cols.profiles.findAll({ id: { $in: profileIds } }, { projection: { id: 1, subjectName: 1 } })
+      : Promise.resolve([]),
+    accountIds.length > 0
+      ? cols.accounts.findAll({ id: { $in: accountIds } }, { projection: { id: 1, fullName: 1 } })
+      : Promise.resolve([]),
+  ]);
+  const profileNameMap = new Map(profileDocs.map((p) => [p.id, p.subjectName]));
+  const accountNameMap = new Map(accountDocs.map((a) => [a.id, a.fullName]));
   const caseRefMap = new Map(caseDocs.map((c) => [c.id, c.refCode]));
+  const caseNameMap = new Map(
+    caseDocs.map((c) => [
+      c.id,
+      profileNameMap.get(c.profileId) || accountNameMap.get(c.accountId) || null,
+    ]),
+  );
   const planNameMap = new Map(planDocs.map((p) => [p.id, p.name]));
 
   const entries = rawEntries.map((e) => ({
     id: e.id,
     caseId: e.caseId,
     refCode: caseRefMap.get(e.caseId) ?? "",
+    subjectName: caseNameMap.get(e.caseId) ?? null,
     planId: e.planId,
-    planName: planNameMap.get(e.planId) ?? "",
+    planName: planNameMap.get(e.planId) ?? "Registration Fee",
     amountPaise: e.amountPaise,
     mode: e.mode,
     transactionRef: e.transactionRef,
@@ -455,7 +481,13 @@ export async function listStaffLedgerEntries(
   return {
     entries,
     refunds: refundRows,
-    selectableCases,
+    selectableCases: selectableCases.map((c) => ({
+      id: c.id,
+      refCode: c.refCode,
+      state: c.state,
+      planId: c.planId,
+      subjectName: profileNameMap.get(c.profileId) ?? null,
+    })),
     activePlans,
     currentStaffId: principal.staffId,
     todayIstDate: new Date(Date.now() + 5.5 * 60 * 60 * 1000)
@@ -1371,6 +1403,11 @@ export interface AdminUserProfileItem {
   photoCount: number;
   approvedPhotoCount: number;
   primaryPhotoPreviewUrl: string | null;
+  amountPaidPaise: number;
+  amountPendingPaise: number;
+  feeTotalPaise: number;
+  paymentStatus: "Paid" | "Pending";
+  biodataSubmitted: boolean;
 }
 
 export async function listAdminUsersAndProfiles(
@@ -1413,15 +1450,34 @@ export async function listAdminUsersAndProfiles(
     .map((p) => p.currentCaseId)
     .filter((id): id is string => Boolean(id));
 
-  const [caseDocs, photoDocs] = await Promise.all([
-    caseIds.length > 0 ? cols.cases.findAll({ id: { $in: caseIds } }) : Promise.resolve([]),
+  const [caseDocs, photoDocs, ledgerDocs, biodataDocs] = await Promise.all([
+    caseIds.length > 0
+      ? cols.cases.findAll({ id: { $in: caseIds } })
+      : Promise.resolve([] as Awaited<ReturnType<typeof cols.cases.findAll>>),
     profileIds.length > 0
       ? cols.photos.findAll(
           { profileId: { $in: profileIds }, deletedAt: null },
           { sort: { isPrimary: -1, sortOrder: 1 } },
         )
-      : Promise.resolve([]),
+      : Promise.resolve([] as Awaited<ReturnType<typeof cols.photos.findAll>>),
+    caseIds.length > 0
+      ? cols.paymentLedgerEntries.findAll({ caseId: { $in: caseIds }, status: { $ne: "voided" } })
+      : Promise.resolve([] as Awaited<ReturnType<typeof cols.paymentLedgerEntries.findAll>>),
+    profileIds.length > 0
+      ? cols.profileBiodata.findAll(
+          { profileId: { $in: profileIds } },
+          { projection: { profileId: 1, submittedAt: 1 } },
+        )
+      : Promise.resolve([] as Awaited<ReturnType<typeof cols.profileBiodata.findAll>>),
   ]);
+
+  const paidByCase = new Map<string, number>();
+  for (const le of ledgerDocs) {
+    paidByCase.set(le.caseId, (paidByCase.get(le.caseId) ?? 0) + le.amountPaise);
+  }
+  const biodataSubmittedSet = new Set(
+    biodataDocs.filter((b) => b.submittedAt != null).map((b) => b.profileId),
+  );
 
   const profilesByAcct = new Map<string, typeof profileDocs>();
   for (const p of profileDocs) {
@@ -1477,11 +1533,38 @@ export async function listAdminUsersAndProfiles(
         photoCount: 0,
         approvedPhotoCount: 0,
         primaryPhotoPreviewUrl: null,
+        amountPaidPaise: 0,
+        amountPendingPaise: 0,
+        feeTotalPaise: 0,
+        paymentStatus: "Pending",
+        biodataSubmitted: false,
       });
     } else {
       for (const p of acctProfiles) {
         const c = p.currentCaseId ? caseById.get(p.currentCaseId) ?? null : null;
         const pStats = photoStatsByProfile.get(p.id);
+        const cExt = c as (typeof c & { feeTotalPaise?: number; amountPaidPaise?: number }) | null;
+        const feeTotalPaise = cExt?.feeTotalPaise ?? 500000;
+        const ledgerPaid = c ? (paidByCase.get(c.id) ?? 0) : 0;
+        const amountPaidPaise = Math.max(ledgerPaid, cExt?.amountPaidPaise ?? 0);
+        const amountPendingPaise = Math.max(0, feeTotalPaise - amountPaidPaise);
+        const paymentStatus: "Paid" | "Pending" =
+          amountPaidPaise > 0 && amountPendingPaise === 0 ? "Paid" : "Pending";
+        const biodataSubmitted =
+          biodataSubmittedSet.has(p.id) ||
+          Boolean(
+            c &&
+              [
+                "Stage2Received",
+                "UnderReview",
+                "Active",
+                "MatchSuggested",
+                "MemberInterested",
+                "CounterpartyFlagged",
+                "BothConsented",
+                "MeetingScheduled",
+              ].includes(c.state),
+          );
         hydrated.push({
           accountId: a.id,
           fullName: a.fullName,
@@ -1508,6 +1591,11 @@ export async function listAdminUsersAndProfiles(
           primaryPhotoPreviewUrl: pStats?.primaryId
             ? `${signFileAccessUrl(pStats.primaryId, principal.sessionId, "thumb", 300, now).url}&actor=admin`
             : null,
+          amountPaidPaise,
+          amountPendingPaise,
+          feeTotalPaise,
+          paymentStatus,
+          biodataSubmitted,
         });
       }
     }
@@ -1680,11 +1768,136 @@ export async function adminUpdatePermittedProfileInfo(
   }, db);
 }
 
+export async function adminUpdateCasePayment(
+  principal: StaffPrincipal,
+  input: {
+    caseId: string;
+    feeTotalPaise: number;
+    amountPaidPaise: number;
+    processAction?: "save" | "accept" | "reject";
+    now?: number;
+    db?: Db;
+  },
+): Promise<{ state: string; paymentStatus: "Paid" | "Pending" }> {
+  const db = input.db ?? (await getDbConnection()).db;
+  const now = input.now ?? Date.now();
+  assertStaffPermission(principal, "P03");
+
+  return withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    const caseRow = await txCols.cases.findOne({ id: input.caseId });
+    if (!caseRow) throw new NotFoundError("Case not found");
+
+    const feeTotalPaise = Math.max(0, Math.round(input.feeTotalPaise));
+    const amountPaidPaise = Math.max(0, Math.round(input.amountPaidPaise));
+    const pendingPaise = Math.max(0, feeTotalPaise - amountPaidPaise);
+    const paymentStatus: "Paid" | "Pending" =
+      amountPaidPaise > 0 && pendingPaise === 0 ? "Paid" : "Pending";
+
+    let nextState = caseRow.state;
+    const updates: Record<string, unknown> = {
+      feeTotalPaise,
+      amountPaidPaise,
+      updatedAt: now,
+    };
+
+    if (input.processAction === "accept") {
+      if (paymentStatus !== "Paid") {
+        throw new ConflictError("Full registration fee must be paid before accepting and unlocking biodata.");
+      }
+      if (
+        ["Submitted", "DeskCallPending", "Called", "ConsentVerified", "PaymentPending", "Approved"].includes(
+          caseRow.state,
+        )
+      ) {
+        nextState = "Stage2Open";
+        updates.state = "Stage2Open";
+        updates.version = caseRow.version + 1;
+      }
+    } else if (input.processAction === "reject") {
+      nextState = "Closed";
+      updates.state = "Closed";
+      updates.closedOutcome = "Rejected";
+      updates.closedAt = now;
+      updates.version = caseRow.version + 1;
+    }
+
+    await txCols.cases.updateOne({ id: caseRow.id }, { $set: updates });
+
+    const existingLedger = await txCols.paymentLedgerEntries.findAll(
+      { caseId: caseRow.id, status: { $ne: "voided" } },
+      { projection: { amountPaise: 1 } },
+    );
+    const ledgerPaidSum = existingLedger.reduce((sum, r) => sum + r.amountPaise, 0);
+    if (amountPaidPaise > ledgerPaidSum) {
+      const deltaPaise = amountPaidPaise - ledgerPaidSum;
+      const entryId = generateId();
+      const istDate = new Date(now + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      await txCols.paymentLedgerEntries.insertOne({
+        _id: entryId,
+        id: entryId,
+        caseId: caseRow.id,
+        planId: caseRow.planId ?? "custom",
+        amountPaise: deltaPaise,
+        mode: "cash",
+        transactionRef: null,
+        receivedOn: istDate,
+        status: "verified",
+        recordedBy: principal.staffId,
+        recordedAt: now,
+        verifiedBy: principal.staffId,
+        verifiedAt: now,
+        receiptNo: `LP-REC-${caseRow.refCode}-${String(now).slice(-4)}`,
+        notes: "Recorded from Users & Profiles",
+        voidReason: null,
+        voidedBy: null,
+        voidedAt: null,
+        voidVerifiedBy: null,
+        voidVerifiedAt: null,
+        amountOverrideReason: null,
+      });
+    }
+
+    if (input.processAction === "accept") {
+      await enqueueNotificationInTx(principal, txDb, {
+        accountId: caseRow.accountId,
+        templateKey: "stage2_unlocked",
+        channel: "in_app",
+        vars: { ref: caseRow.refCode },
+        now,
+      });
+    } else if (input.processAction === "reject") {
+      await txCols.profiles.updateOne(
+        { id: caseRow.profileId },
+        { $set: { isMatchable: 0, showcasePublic: 0, updatedAt: now } },
+      );
+      await enqueueNotificationInTx(principal, txDb, {
+        accountId: caseRow.accountId,
+        templateKey: "case_closed",
+        channel: "in_app",
+        vars: { ref: caseRow.refCode },
+        now,
+      });
+    }
+
+    await writeAuditInTx(principal, txDb, {
+      action: "admin.payment_updated",
+      entityType: "case",
+      entityId: caseRow.id,
+      caseId: caseRow.id,
+      outcome: "success",
+      metadata: { feeTotalPaise, amountPaidPaise, paymentStatus, processAction: input.processAction ?? "save" },
+    });
+
+    return { state: nextState, paymentStatus };
+  }, db);
+}
+
 export async function adminReviewProfileDecision(
   principal: StaffPrincipal,
   input: {
     caseId: string;
-    decision: "approve" | "reject";
+    decision: "approve" | "reject" | "request_changes";
     reason?: string | null;
     now?: number;
     db?: Db;
@@ -1760,6 +1973,61 @@ export async function adminReviewProfileDecision(
       });
 
       return { state: "Closed", version: nextVersion };
+    }
+
+    if (input.decision === "request_changes") {
+      const reason = input.reason?.trim() || "Please review and update your biodata details.";
+      await txCols.cases.updateOne(
+        { id: caseRow.id },
+        {
+          $set: {
+            state: "Stage2Open",
+            version: nextVersion,
+            updatedAt: now,
+          },
+        },
+      );
+
+      await txCols.profiles.updateOne(
+        { id: caseRow.profileId },
+        { $set: { isMatchable: 0, updatedAt: now } },
+      );
+
+      const tId = generateId();
+      await txCols.caseTransitions.insertOne({
+        _id: tId,
+        id: tId,
+        caseId: caseRow.id,
+        transitionId: "T36",
+        fromState: caseRow.state,
+        toState: "Stage2Open",
+        closedOutcome: null,
+        actorType: "staff",
+        actorId: principal.staffId,
+        reasonCode: reason.slice(0, 64),
+        notesEnc: null,
+        requestId: principal.requestId,
+        createdAt: now,
+      });
+
+      await enqueueNotificationInTx(principal, txDb, {
+        accountId: caseRow.accountId,
+        templateKey: "stage2_unlocked",
+        channel: "in_app",
+        vars: { ref: `${caseRow.refCode} — Changes requested: ${reason}` },
+        now,
+      });
+
+      await writeAuditInTx(principal, txDb, {
+        action: "admin.profile_changes_requested",
+        entityType: "case",
+        entityId: caseRow.id,
+        caseId: caseRow.id,
+        outcome: "success",
+        metadata: { reason },
+      });
+
+      return { state: "Stage2Open", version: nextVersion };
     }
 
     const isStage2Done =

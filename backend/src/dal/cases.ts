@@ -17,7 +17,10 @@ import {
   generateCaseRef,
   generateId,
   hmacKeyedHash,
+  normalizePhoneIN,
+  phoneLast4,
 } from "@/services/crypto";
+import { signFileAccessUrl } from "@/services/uploadPipeline";
 import { writeAuditInTx } from "./audit";
 import { getLatestConsentStatus } from "./consents";
 import { enqueueNotificationInTx } from "./notifications";
@@ -79,6 +82,7 @@ export async function submitStage1Case(
     preferredCallWindow?: string | null;
     callLanguage?: string | null;
     subjectCannotConsent?: boolean;
+    phone?: string;
     declarationsAccepted: {
       authorised: boolean;
       adultKnows: boolean;
@@ -117,6 +121,33 @@ export async function submitStage1Case(
 
   return withTransaction(async (txDb) => {
     const txCols = getCollections(txDb);
+    if (input.phone && input.phone.trim()) {
+      let phoneE164: string;
+      try {
+        phoneE164 = normalizePhoneIN(input.phone.trim());
+      } catch {
+        throw new ValidationError("Please enter a valid 10-digit Indian mobile number (+91)");
+      }
+      const newPhoneHash = hmacKeyedHash(env.HMAC_PEPPER, phoneE164);
+      const conflict = await txCols.accounts.findOne(
+        { phoneHash: newPhoneHash, id: { $ne: principal.accountId }, deletedAt: null },
+        { projection: { id: 1 } },
+      );
+      if (conflict) {
+        throw new ConflictError("This mobile number is already registered to another account.");
+      }
+      await txCols.accounts.updateOne(
+        { id: principal.accountId },
+        {
+          $set: {
+            phoneHash: newPhoneHash,
+            phoneEnc: encryptField("accounts", "phone_enc", principal.accountId, phoneE164),
+            phoneLast4: phoneLast4(phoneE164),
+            updatedAt: now,
+          },
+        },
+      );
+    }
     const profileId = generateId();
     const caseId = generateId();
     const refCode = generateCaseRef();
@@ -944,7 +975,13 @@ export async function getStaffCaseFullProfile(
   if (!caseRow) throw new NotFoundError("Case not found");
   const profileRow = await cols.profiles.findOne({ id: caseRow.profileId });
   if (!profileRow) throw new NotFoundError("Case not found");
-  const biodataRow = await cols.profileBiodata.findOne({ profileId: profileRow.id });
+  const [biodataRow, photoDocs] = await Promise.all([
+    cols.profileBiodata.findOne({ profileId: profileRow.id }),
+    cols.photos.findAll(
+      { profileId: profileRow.id, deletedAt: null },
+      { sort: { isPrimary: -1, sortOrder: 1 } },
+    ),
+  ]);
 
   assertStaffPermission(principal, "P06", {
     assignedDeskId: caseRow.assignedDeskId,
@@ -959,20 +996,68 @@ export async function getStaffCaseFullProfile(
     outcome: "success",
   });
 
+  const decryptOpt = (col: string, buf: Buffer | null | undefined) =>
+    buf ? decryptField("profile_biodata", col, profileRow.id, asBuffer(buf)) : null;
+
+  let family: Record<string, string> | null = null;
+  const familyStr = decryptOpt("family_enc", biodataRow?.familyEnc);
+  if (familyStr) {
+    try {
+      family = JSON.parse(familyStr) as Record<string, string>;
+    } catch {
+      family = null;
+    }
+  }
+  const bioExt = biodataRow as
+    | (typeof biodataRow & {
+        currentCity?: string | null;
+        workCity?: string | null;
+        yearOfPassing?: number | null;
+      })
+    | null;
+
   return {
     caseId: caseRow.id,
     refCode: caseRow.refCode,
     state: caseRow.state,
     profileId: profileRow.id,
     subjectName: profileRow.subjectName,
+    gender: profileRow.gender,
+    relationship: profileRow.relationship,
+    maritalStatus: profileRow.maritalStatus,
+    heightCm: profileRow.heightCm,
+    diet: profileRow.diet,
+    educationSummary: profileRow.educationSummary,
+    occupationSummary: profileRow.occupationSummary,
     dobIso: decryptField("profiles", "dob_enc", profileRow.id, asBuffer(profileRow.dobEnc)),
     biodata: biodataRow
       ? {
           fullName: biodataRow.fullName,
           designation: biodataRow.designation,
           employer: biodataRow.employer,
+          institution: biodataRow.institution,
+          annualIncome: decryptOpt("annual_income_enc", biodataRow.annualIncomeEnc),
+          currentCity: bioExt?.currentCity ?? null,
+          workCity: bioExt?.workCity ?? null,
+          yearOfPassing: bioExt?.yearOfPassing ?? null,
+          gotra: decryptOpt("gotra_enc", biodataRow.gotraEnc),
+          nakshatra: decryptOpt("nakshatra_enc", biodataRow.nakshatraEnc),
+          rashi: decryptOpt("rashi_enc", biodataRow.rashiEnc),
+          churchDiocese: biodataRow.churchDiocese,
+          familyContactName: family?.contactPerson ?? null,
+          familyContactPhone: decryptOpt(
+            "family_contact_phone_enc",
+            biodataRow.familyContactPhoneEnc,
+          ),
+          family,
         }
       : null,
+    photos: photoDocs.map((ph) => ({
+      id: ph.id,
+      isPrimary: Boolean(ph.isPrimary),
+      moderationStatus: ph.moderationStatus,
+      previewUrl: `${signFileAccessUrl(ph.id, principal.sessionId, "thumb", 300, now).url}&actor=admin`,
+    })),
     watermark: `${principal.displayName} · ${new Date(now).toISOString()}`,
   };
 }

@@ -5,15 +5,22 @@ import Image from "next/image";
 import Link from "next/link";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { apiRequest } from "@/lib/format";
+import { GoogleSignInButton, mapGoogleOAuthError } from "./GoogleSignInButton";
 import { BusyButtonContent } from "./UiPrimitives";
 
-export function MemberLoginClient({ nextUrl = "/account" }: { nextUrl?: string }) {
+export function MemberLoginClient({
+  nextUrl = "/account",
+  initialErrorCode,
+}: {
+  nextUrl?: string;
+  initialErrorCode?: string;
+}) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => mapGoogleOAuthError(initialErrorCode));
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -83,7 +90,9 @@ export function MemberLoginClient({ nextUrl = "/account" }: { nextUrl?: string }
           </div>
         ) : null}
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
+        <GoogleSignInButton source="login" nextUrl={nextUrl} />
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <label className="lp-label">
             Email or Mobile Number
             <div className="relative mt-1.5">

@@ -23,7 +23,9 @@ import {
   getPublishedContentPage,
   getStaffCaseWorkspace,
   getStaffQueueOverview,
+  listAdminMatchRequests,
   listAdminUsersAndProfiles,
+  listFindMatchesForMember,
   listMemberNotifications,
   listMemberPrivacyRequests,
   listMemberSuggestions,
@@ -300,15 +302,27 @@ internalSsrRouter.get("/api/internal/ssr/account/suggestions", async (req, res) 
       (requestedCaseId && casesWithIds.find((c) => c.caseId === requestedCaseId)?.caseId) ||
       casesWithIds[0]?.caseId ||
       null;
-    const suggestions = activeCaseId
-      ? await listMemberSuggestions(principal, activeCaseId)
-      : [];
+    const [suggestions, findMatches] = activeCaseId
+      ? await Promise.all([
+          listMemberSuggestions(principal, activeCaseId),
+          listFindMatchesForMember(principal, activeCaseId),
+        ])
+      : [
+          [],
+          {
+            isApproved: false,
+            eligibleProfiles: [],
+            incomingRequests: [],
+            sentRequests: [],
+          },
+        ];
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
       dashboard,
       activeCaseId,
       suggestions,
+      findMatches,
     });
   } catch (err) {
     return handleApiError(res, err, "Unable to load suggestions");
@@ -369,9 +383,15 @@ internalSsrRouter.get("/api/internal/ssr/admin/enquiries", async (req, res) => {
 internalSsrRouter.get("/api/internal/ssr/admin/introductions", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
-    const data = await listStaffIntroductionsQueue(principal);
+    const [data, matchRequests] = await Promise.all([
+      listStaffIntroductionsQueue(principal),
+      listAdminMatchRequests(principal),
+    ]);
     applyHeaders(res, NO_STORE_HEADERS);
-    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+    return res.status(200).json({
+      ...staffShellPayload(principal, csrfSecret),
+      data: { introductions: data, matchRequests },
+    });
   } catch (err) {
     return handleApiError(res, err, "Unable to load introductions");
   }

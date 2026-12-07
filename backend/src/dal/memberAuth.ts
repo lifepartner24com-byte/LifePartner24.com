@@ -767,3 +767,198 @@ export async function updateOwnAccountSettings(
 
   return { fullName: nextName, preferredLanguage: nextLang };
 }
+
+export async function loginOrRegisterMemberWithGoogle(
+  principal: AnonymousPrincipal,
+  input: {
+    email: string;
+    fullName: string;
+    previousSessionToken?: string;
+    now?: number;
+    db?: Db;
+  },
+): Promise<{
+  sessionToken: string;
+  csrfSecret: Buffer;
+  sessionId: string;
+  accountId: string;
+  fullName: string;
+  isNewUser: boolean;
+  needsPhone: boolean;
+}> {
+  const env = getEnv();
+  const db = input.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = input.now ?? Date.now();
+
+  const email = input.email.trim().toLowerCase();
+  if (!email || !email.includes("@")) {
+    throw new ValidationError("Google account did not return a valid email address");
+  }
+  if (isAdminEmail(email)) {
+    throw new ForbiddenError("Staff accounts must sign in through the Admin portal");
+  }
+
+  const rawName = input.fullName.trim();
+  const fallbackName = email.split("@")[0]?.slice(0, 60) || "Member";
+  const fullName =
+    rawName.length >= 2 ? rawName.slice(0, 100) : fallbackName.padEnd(2, " ").slice(0, 100);
+
+  const emailHash = hmacKeyedHash(env.HMAC_PEPPER, email);
+
+  return withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    const existing = await txCols.accounts.findOne({ emailHash, deletedAt: null });
+
+    if (existing) {
+      if (existing.status !== "active") {
+        throw new ForbiddenError("Account is not active");
+      }
+
+      await txCols.accounts.updateOne(
+        { id: existing.id },
+        {
+          $set: {
+            lastLoginAt: now,
+            updatedAt: now,
+            emailVerifiedAt: existing.emailVerifiedAt ?? now,
+          },
+        },
+      );
+
+      if (input.previousSessionToken) {
+        const prevHash = sha256Token(input.previousSessionToken);
+        await txCols.memberSessions.updateOne(
+          { tokenHash: prevHash, revokedAt: null },
+          { $set: { revokedAt: now, revokedReason: "rotated_on_login" } },
+        );
+      }
+
+      const sessionToken = generateOpaqueToken();
+      const tokenHash = sha256Token(sessionToken);
+      const csrfSecret = crypto.randomBytes(32);
+      const sessionId = generateId();
+
+      await txCols.memberSessions.insertOne({
+        _id: sessionId,
+        id: sessionId,
+        accountId: existing.id,
+        tokenHash,
+        csrfSecret,
+        createdAt: now,
+        lastSeenAt: now,
+        idleExpiresAt: now + MEMBER_IDLE_TTL_MS,
+        absoluteExpiresAt: now + MEMBER_ABSOLUTE_TTL_MS,
+        uaSummary: principal.uaSummary.slice(0, 120),
+        ipHash: principal.ipHash,
+        revokedAt: null,
+        revokedReason: null,
+      });
+
+      const memberPrincipal: MemberPrincipal = {
+        kind: "member",
+        accountId: existing.id,
+        sessionId,
+        requestId: principal.requestId,
+        ipHash: principal.ipHash,
+      };
+      await writeAuditInTx(memberPrincipal, txDb, {
+        action: "member.login_google",
+        entityType: "account",
+        entityId: existing.id,
+        outcome: "success",
+      });
+
+      return {
+        sessionToken,
+        csrfSecret,
+        sessionId,
+        accountId: existing.id,
+        fullName: existing.fullName,
+        isNewUser: false,
+        needsPhone: existing.phoneLast4 === "----",
+      };
+    }
+
+    const accountId = generateId();
+    const syntheticPhone = `pending-google-${accountId}`;
+    const phoneHash = hmacKeyedHash(env.HMAC_PEPPER, syntheticPhone);
+    const phoneEnc = encryptField("accounts", "phone_enc", accountId, syntheticPhone);
+    const emailEnc = encryptField("accounts", "email_enc", accountId, email);
+
+    await txCols.accounts.insertOne({
+      _id: accountId,
+      id: accountId,
+      fullName,
+      phoneHash,
+      phoneEnc,
+      phoneLast4: "----",
+      emailHash,
+      emailEnc,
+      emailVerifiedAt: now,
+      passwordHash: null,
+      failedLogins: 0,
+      lockedUntil: null,
+      termsAcceptedAt: now,
+      preferredLanguage: "en",
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+      deletedAt: null,
+    });
+
+    if (input.previousSessionToken) {
+      const prevHash = sha256Token(input.previousSessionToken);
+      await txCols.memberSessions.updateOne(
+        { tokenHash: prevHash, revokedAt: null },
+        { $set: { revokedAt: now, revokedReason: "rotated_on_register" } },
+      );
+    }
+
+    const sessionToken = generateOpaqueToken();
+    const tokenHash = sha256Token(sessionToken);
+    const csrfSecret = crypto.randomBytes(32);
+    const sessionId = generateId();
+
+    await txCols.memberSessions.insertOne({
+      _id: sessionId,
+      id: sessionId,
+      accountId,
+      tokenHash,
+      csrfSecret,
+      createdAt: now,
+      lastSeenAt: now,
+      idleExpiresAt: now + MEMBER_IDLE_TTL_MS,
+      absoluteExpiresAt: now + MEMBER_ABSOLUTE_TTL_MS,
+      uaSummary: principal.uaSummary.slice(0, 120),
+      ipHash: principal.ipHash,
+      revokedAt: null,
+      revokedReason: null,
+    });
+
+    const memberPrincipal: MemberPrincipal = {
+      kind: "member",
+      accountId,
+      sessionId,
+      requestId: principal.requestId,
+      ipHash: principal.ipHash,
+    };
+    await writeAuditInTx(memberPrincipal, txDb, {
+      action: "member.register_google",
+      entityType: "account",
+      entityId: accountId,
+      outcome: "success",
+    });
+
+    return {
+      sessionToken,
+      csrfSecret,
+      sessionId,
+      accountId,
+      fullName,
+      isNewUser: true,
+      needsPhone: true,
+    };
+  }, db);
+}

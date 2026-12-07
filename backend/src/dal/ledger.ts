@@ -63,20 +63,18 @@ function validateLedgerFreeText(label: string, value: string | null | undefined)
   }
 }
 
-function validateTransactionRef(mode: PaymentMode, ref: string | null | undefined): string | null {
-  if (mode === "cash") {
-    if (!ref) return null;
-    if (!/^[A-Za-z0-9]{6,30}$/.test(ref)) {
-      throw new ValidationError("Transaction reference must be 6-30 alphanumeric characters");
-    }
-    return ref;
-  }
-  if (!ref || !/^[A-Za-z0-9]{6,30}$/.test(ref)) {
+function validateTransactionRef(_mode: PaymentMode, ref: string | null | undefined): string | null {
+  const trimmed = ref?.trim() ?? "";
+  if (!trimmed) return null;
+  if (containsProhibitedFinancialPattern(trimmed)) {
     throw new ValidationError(
-      "Non-cash ledger entries require a 6-30 character alphanumeric UTR/reference (never a UPI ID or bank account)",
+      "Transaction reference must not contain a UPI ID, bank account number, IFSC, or card number",
     );
   }
-  return ref;
+  if (!/^[A-Za-z0-9_-]{3,40}$/.test(trimmed)) {
+    throw new ValidationError("Transaction reference must be 3-40 alphanumeric characters");
+  }
+  return trimmed;
 }
 
 function mapLedgerRow(r: PaymentLedgerEntryDoc): LedgerEntry {
@@ -151,21 +149,11 @@ export async function recordLedgerReceiptDal(
     const txCols = getCollections(txDb);
     const caseRow = await txCols.cases.findOne(
       { id: input.caseId },
-      { projection: { id: 1, state: 1 } },
+      { projection: { id: 1, state: 1, planId: 1 } },
     );
     if (!caseRow) throw new NotFoundError("Case not found");
 
-    const planRow = await txCols.plans.findOne({ id: input.planId });
-    if (!planRow) throw new NotFoundError("Plan not found");
-
-    if (
-      input.amountPaise !== planRow.pricePaise &&
-      (!input.amountOverrideReason || input.amountOverrideReason.trim().length < 5)
-    ) {
-      throw new ValidationError(
-        "amount_override_reason is required when amount differs from plan price",
-      );
-    }
+    const resolvedPlanId = input.planId?.trim() || caseRow.planId || "custom";
 
     const entryId = generateId();
     const receiptNo = await nextSequenceNumberInTx(txDb, "receipt", now);
@@ -175,16 +163,16 @@ export async function recordLedgerReceiptDal(
         _id: entryId,
         id: entryId,
         caseId: input.caseId,
-        planId: input.planId,
+        planId: resolvedPlanId,
         amountPaise: input.amountPaise,
         mode: input.mode,
         transactionRef: txRef,
         receivedOn: input.receivedOn,
-        status: "recorded",
+        status: "verified",
         recordedBy: principal.staffId,
         recordedAt: now,
-        verifiedBy: null,
-        verifiedAt: null,
+        verifiedBy: principal.staffId,
+        verifiedAt: now,
         receiptNo,
         notes: input.notes ?? null,
         voidReason: null,
@@ -205,6 +193,16 @@ export async function recordLedgerReceiptDal(
       }
       throw err;
     }
+
+    const nonVoided = await txCols.paymentLedgerEntries.findAll(
+      { caseId: input.caseId, status: { $ne: "voided" } },
+      { projection: { amountPaise: 1 } },
+    );
+    const totalPaidPaise = nonVoided.reduce((sum, r) => sum + r.amountPaise, 0);
+    await txCols.cases.updateOne(
+      { id: input.caseId },
+      { $set: { amountPaidPaise: totalPaidPaise, updatedAt: now } },
+    );
 
     await writeAuditInTx(principal, txDb, {
       action: "ledger.record",
@@ -331,6 +329,16 @@ export async function requestLedgerVoidDal(
           voidVerifiedAt: now,
         },
       },
+    );
+
+    const remaining = await txCols.paymentLedgerEntries.findAll(
+      { caseId: existing.caseId, status: { $ne: "voided" } },
+      { projection: { amountPaise: 1 } },
+    );
+    const totalPaidPaise = remaining.reduce((sum, r) => sum + r.amountPaise, 0);
+    await txCols.cases.updateOne(
+      { id: existing.caseId },
+      { $set: { amountPaidPaise: totalPaidPaise, updatedAt: now } },
     );
 
     await writeAuditInTx(principal, txDb, {

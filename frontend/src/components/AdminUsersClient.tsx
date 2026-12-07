@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Check, Eye, MoreHorizontal, Pencil, Search, ShieldCheck, ShieldOff, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import type { AdminUserProfileItem } from "@/lib/contracts";
-import { apiRequest } from "@/lib/format";
+import { apiRequest, formatInrFromPaise } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
-import { EmptyStateCard, StatusBadge } from "./UiPrimitives";
+import { EmptyStateCard } from "./UiPrimitives";
 
 interface UsersResponse {
   items: AdminUserProfileItem[];
@@ -85,16 +84,21 @@ export function AdminUsersClient({
   >(initialApprovalFilter);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   // Biodata detail modal
   const [detail, setDetail] = useState<BiodataDetail | null>(null);
 
-  // Edit permitted profile modal
-  const [editTarget, setEditTarget] = useState<AdminUserProfileItem | null>(null);
-  const [editEdu, setEditEdu] = useState("");
-  const [editOcc, setEditOcc] = useState("");
-  const [editShowcase, setEditShowcase] = useState(false);
+  // Payment & Accept modal
+  const [paymentTarget, setPaymentTarget] = useState<AdminUserProfileItem | null>(null);
+  const [feeRupees, setFeeRupees] = useState("5000");
+  const [paidRupees, setPaidRupees] = useState("0");
+
+  // Request changes modal
+  const [changesTarget, setChangesTarget] = useState<AdminUserProfileItem | null>(null);
+  const [changesNote, setChangesNote] = useState("");
+
+  // Manage member modal
+  const [manageTarget, setManageTarget] = useState<AdminUserProfileItem | null>(null);
 
   const loadList = async (
     nextPage = 1,
@@ -145,7 +149,11 @@ export function AdminUsersClient({
     }
   };
 
-  const reviewProfile = async (caseId: string, decision: "approve" | "reject") => {
+  const reviewProfile = async (
+    caseId: string,
+    decision: "approve" | "reject" | "request_changes",
+    customReason?: string,
+  ) => {
     setBusyId(caseId);
     try {
       await apiRequest("/api/admin/users", {
@@ -155,13 +163,59 @@ export function AdminUsersClient({
           action: "review_profile",
           caseId,
           decision,
-          reason: decision === "reject" ? "Does not meet profile verification criteria" : undefined,
+          reason:
+            customReason ??
+            (decision === "reject" ? "Does not meet profile verification criteria" : undefined),
         },
       });
-      pushToast(`Profile ${decision === "approve" ? "approved" : "rejected"}.`, "success");
+      const label =
+        decision === "approve"
+          ? "Profile approved."
+          : decision === "request_changes"
+            ? "Changes requested — user notified."
+            : "Profile rejected.";
+      pushToast(label, "success");
       await loadList(data.page);
     } catch (err) {
       pushToast(err instanceof Error ? err.message : "Could not update profile state.", "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openPaymentModal = (item: AdminUserProfileItem) => {
+    setPaymentTarget(item);
+    setFeeRupees(String(Math.round((item.feeTotalPaise || 500000) / 100)));
+    setPaidRupees(String(Math.round((item.amountPaidPaise || 0) / 100)));
+  };
+
+  const submitPayment = async (processAction: "save" | "accept" | "reject") => {
+    if (!paymentTarget?.caseId) return;
+    setBusyId(paymentTarget.caseId);
+    try {
+      await apiRequest("/api/admin/users", {
+        method: "POST",
+        csrfToken,
+        body: {
+          action: "update_payment",
+          caseId: paymentTarget.caseId,
+          feeTotalPaise: Math.max(0, Math.round(Number(feeRupees || 0) * 100)),
+          amountPaidPaise: Math.max(0, Math.round(Number(paidRupees || 0) * 100)),
+          processAction,
+        },
+      });
+      pushToast(
+        processAction === "accept"
+          ? "Payment verified & Biodata unlocked for user."
+          : processAction === "reject"
+            ? "Registration rejected."
+            : "Payment details updated.",
+        "success",
+      );
+      setPaymentTarget(null);
+      await loadList(data.page);
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Could not update payment.", "error");
     } finally {
       setBusyId(null);
     }
@@ -176,39 +230,6 @@ export function AdminUsersClient({
       setDetail(res);
     } catch (err) {
       pushToast(err instanceof Error ? err.message : "Could not load biodata.", "error");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const openEditModal = (item: AdminUserProfileItem) => {
-    setEditTarget(item);
-    setEditEdu(item.educationSummary ?? "");
-    setEditOcc(item.occupationSummary ?? "");
-    setEditShowcase(item.showcasePublic);
-  };
-
-  const saveEdit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!editTarget?.profileId) return;
-    setBusyId(editTarget.profileId);
-    try {
-      await apiRequest("/api/admin/users", {
-        method: "POST",
-        csrfToken,
-        body: {
-          action: "edit_profile",
-          profileId: editTarget.profileId,
-          educationSummary: editEdu || null,
-          occupationSummary: editOcc || null,
-          showcasePublic: editShowcase,
-        },
-      });
-      pushToast("Permitted profile fields updated.", "success");
-      setEditTarget(null);
-      await loadList(data.page);
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Could not save profile changes.", "error");
     } finally {
       setBusyId(null);
     }
@@ -286,16 +307,19 @@ export function AdminUsersClient({
               <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)]">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-semibold">
-                    Member Account
+                    User ID &amp; Name
                   </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
-                    Profile &amp; Biodata
+                    Mobile &amp; For
                   </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
-                    Status
+                    Profile Type
                   </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
-                    Photos
+                    Payment (Paid / Pending)
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    Biodata &amp; Status
                   </th>
                   <th scope="col" className="px-4 py-3 text-right font-semibold">
                     Actions
@@ -304,13 +328,8 @@ export function AdminUsersClient({
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {data.items.map((item) => {
-                  const canApproveOrReject =
-                    item.caseId &&
-                    item.caseState &&
-                    item.caseState !== "Closed" &&
-                    !["Active", "MatchSuggested", "MemberInterested", "BothConsented"].includes(
-                      item.caseState,
-                    );
+                  const profileType =
+                    item.gender === "female" ? "Bride" : item.gender === "male" ? "Groom" : "—";
 
                   return (
                     <tr
@@ -318,182 +337,91 @@ export function AdminUsersClient({
                       className="align-middle transition-colors hover:bg-[var(--bg-surface-subtle)]/35"
                     >
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-[var(--ink-primary)]">{item.fullName}</p>
-                        <p className="mt-0.5 text-[var(--ink-muted)]">
-                          {item.email ?? "No email"} ·{" "}
-                          <span className="tabular-nums">{item.phoneMasked}</span>
+                        <p className="font-semibold text-[var(--ink-primary)]">
+                          {item.subjectName ?? item.fullName}
                         </p>
-                      </td>
-
-                      <td className="px-4 py-3">
-                        {item.profileId ? (
-                          <div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-semibold text-[var(--ink-primary)]">
-                                {item.subjectName}
-                              </span>
-                              <span className="text-[var(--ink-muted)]">
-                                ({item.gender}, {item.relationship})
-                              </span>
-                              {item.refCode ? (
-                                <span className="font-mono text-[11px] text-[var(--accent-gold-text)]">
-                                  {item.refCode}
-                                </span>
-                              ) : null}
-                            </div>
-                            <p className="mt-0.5 truncate max-w-xs text-[var(--ink-secondary)]">
-                              {[item.educationSummary, item.occupationSummary]
-                                .filter(Boolean)
-                                .join(" · ") || "Education/occupation pending"}
-                            </p>
-                          </div>
-                        ) : (
-                          <span className="text-[var(--ink-muted)]">No profile yet</span>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <StatusBadge label={item.accountStatus} />
-                          {item.caseState ? <StatusBadge label={item.caseState} /> : null}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+                          <span className="font-mono font-medium text-[var(--accent-gold-text)]">
+                            {item.refCode ?? item.accountId.slice(0, 8)}
+                          </span>
+                          {item.email ? <span>· {item.email}</span> : null}
                         </div>
                       </td>
 
-                      <td className="px-4 py-3 whitespace-nowrap tabular-nums">
-                        {item.primaryPhotoPreviewUrl ? (
-                          <div className="flex items-center gap-2">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={item.primaryPhotoPreviewUrl}
-                              alt={`Profile thumbnail for ${item.subjectName ?? item.fullName}`}
-                              className="h-8 w-8 rounded-lg border border-[var(--accent-gold-light)] object-cover"
-                            />
-                            <span className="text-[var(--ink-secondary)]">
-                              {item.approvedPhotoCount}/{item.photoCount}
-                            </span>
-                          </div>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <p className="font-medium text-[var(--ink-primary)] tabular-nums">
+                          {item.phoneMasked}
+                        </p>
+                        <p className="mt-0.5 text-[11px] capitalize text-[var(--ink-muted)]">
+                          {item.relationship ?? "—"}
+                        </p>
+                      </td>
+
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="font-medium text-[var(--ink-primary)]">{profileType}</span>
+                      </td>
+
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {item.caseId ? (
+                          <button
+                            type="button"
+                            onClick={() => openPaymentModal(item)}
+                            className="text-left group"
+                            title="Update payment & accept"
+                          >
+                            <p className="text-xs font-semibold text-[var(--ink-primary)] tabular-nums group-hover:underline">
+                              {item.paymentStatus} · {formatInrFromPaise(item.amountPaidPaise)}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[var(--ink-muted)] tabular-nums">
+                              Pending: {formatInrFromPaise(item.amountPendingPaise)}
+                            </p>
+                          </button>
                         ) : (
-                          <span className="text-[var(--ink-muted)]">{item.photoCount}</span>
+                          <span className="text-[var(--ink-muted)]">—</span>
                         )}
                       </td>
 
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="relative flex items-center justify-end gap-1.5">
+                        <p className="text-xs font-medium text-[var(--ink-primary)]">
+                          {item.biodataSubmitted ? "Submitted" : "Not Submitted"}
+                        </p>
+                        {item.caseState ? (
+                          <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                            {item.caseState}
+                          </p>
+                        ) : null}
+                      </td>
+
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-3 text-xs">
+                          {item.caseId ? (
+                            <button
+                              type="button"
+                              onClick={() => openPaymentModal(item)}
+                              className="font-medium text-[var(--ink-primary)] underline-offset-4 hover:underline"
+                            >
+                              Payment
+                            </button>
+                          ) : null}
+
                           {item.profileId ? (
                             <button
                               type="button"
                               disabled={busyId === item.profileId}
                               onClick={() => void openBiodata(item.profileId!)}
-                              className="lp-btn-quiet px-3 py-1.5 text-[11px]"
+                              className="font-medium text-[var(--ink-secondary)] underline-offset-4 hover:text-[var(--ink-primary)] hover:underline disabled:opacity-50"
                             >
-                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Biodata</span>
+                              Biodata
                             </button>
-                          ) : null}
-
-                          {item.caseId ? (
-                            <Link
-                              href={`/admin/cases/${encodeURIComponent(item.caseId)}`}
-                              className="lp-btn-quiet px-3 py-1.5 text-[11px]"
-                            >
-                              Case
-                            </Link>
                           ) : null}
 
                           <button
                             type="button"
-                            aria-label="More actions"
-                            aria-expanded={openMenuId === item.accountId}
-                            onClick={() =>
-                              setOpenMenuId((cur) => (cur === item.accountId ? null : item.accountId))
-                            }
-                            className="lp-btn-quiet px-2 py-1.5 text-[11px]"
+                            onClick={() => setManageTarget(item)}
+                            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] transition hover:border-[var(--ink-primary)]"
                           >
-                            <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                            Manage
                           </button>
-
-                          {openMenuId === item.accountId ? (
-                            <div
-                              role="menu"
-                              className="absolute top-full right-0 z-30 mt-1.5 w-44 rounded-xl border border-[var(--border-subtle)] bg-white p-1.5 shadow-[var(--shadow-elevated)]"
-                            >
-                              {item.profileId ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    openEditModal(item);
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-surface-subtle)]"
-                                >
-                                  <Pencil className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
-                                  <span>Edit Profile</span>
-                                </button>
-                              ) : null}
-
-                              {canApproveOrReject && item.caseId ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    disabled={busyId === item.caseId}
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      void reviewProfile(item.caseId!, "approve");
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#2e7d4f] hover:bg-[#f0f9f4] disabled:opacity-50"
-                                  >
-                                    <Check className="h-3.5 w-3.5" />
-                                    <span>Approve Profile</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    disabled={busyId === item.caseId}
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      void reviewProfile(item.caseId!, "reject");
-                                    }}
-                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#b43c3c] hover:bg-[#fdf2f2] disabled:opacity-50"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                    <span>Reject Profile</span>
-                                  </button>
-                                </>
-                              ) : null}
-
-                              {item.accountStatus === "active" ? (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  disabled={busyId === item.accountId}
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    void toggleAccountStatus(item.accountId, "suspended");
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#b43c3c] hover:bg-[#fdf2f2] disabled:opacity-50"
-                                >
-                                  <ShieldOff className="h-3.5 w-3.5" />
-                                  <span>Suspend Account</span>
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  disabled={busyId === item.accountId}
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    void toggleAccountStatus(item.accountId, "active");
-                                  }}
-                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#2e7d4f] hover:bg-[#f0f9f4] disabled:opacity-50"
-                                >
-                                  <ShieldCheck className="h-3.5 w-3.5" />
-                                  <span>Activate Account</span>
-                                </button>
-                              )}
-                            </div>
-                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -632,72 +560,254 @@ export function AdminUsersClient({
         </div>
       ) : null}
 
-      {editTarget ? (
+      {paymentTarget ? (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Edit Permitted Profile Information"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#303039]/40 p-4 backdrop-blur-xs"
+          aria-label="Update payment and unlock biodata"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
-          <form onSubmit={(e) => void saveEdit(e)} className="lp-card w-full max-w-md space-y-4 p-6">
+          <div className="lp-card w-full max-w-md space-y-4 p-6">
             <h2 className="font-display text-2xl font-semibold text-[#303039]">
-              Edit Permitted Profile Details
+              Payment &amp; Registration — {paymentTarget.subjectName ?? paymentTarget.fullName}
             </h2>
-            <p className="text-xs text-[#69686A]">
-              Updating summary details for {editTarget.subjectName}.
+            <p className="text-xs text-[var(--ink-secondary)]">
+              Ref: <span className="font-mono font-semibold">{paymentTarget.refCode ?? "—"}</span>
             </p>
-            <div>
-              <label htmlFor="admin-edit-edu" className="lp-label">
-                Education Summary
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <label className="lp-label">
+                Registration Fee (₹)
+                <input
+                  type="number"
+                  min={0}
+                  value={feeRupees}
+                  onChange={(e) => setFeeRupees(e.target.value)}
+                  className="lp-input mt-1"
+                />
               </label>
-              <input
-                id="admin-edit-edu"
-                type="text"
-                maxLength={180}
-                value={editEdu}
-                onChange={(e) => setEditEdu(e.target.value)}
-                className="lp-input mt-1.5"
-              />
-            </div>
-            <div>
-              <label htmlFor="admin-edit-occ" className="lp-label">
-                Occupation Summary
+              <label className="lp-label">
+                Amount Paid (₹)
+                <input
+                  type="number"
+                  min={0}
+                  value={paidRupees}
+                  onChange={(e) => setPaidRupees(e.target.value)}
+                  className="lp-input mt-1"
+                />
               </label>
-              <input
-                id="admin-edit-occ"
-                type="text"
-                maxLength={180}
-                value={editOcc}
-                onChange={(e) => setEditOcc(e.target.value)}
-                className="lp-input mt-1.5"
-              />
             </div>
-            <label className="flex items-start gap-2.5 rounded-xl border border-[#E6E1D3] bg-[#F1EFE4] p-3 text-xs text-[#303039]">
-              <input
-                type="checkbox"
-                checked={editShowcase}
-                onChange={(e) => setEditShowcase(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-[#ED3982]"
-              />
-              <span>Allow appearance in Featured Matches showcase (requires member opt-in / consent)</span>
-            </label>
-            <div className="flex justify-end gap-2 pt-2">
+            <p className="text-xs font-medium text-[var(--ink-secondary)] tabular-nums">
+              Amount Pending: ₹
+              {Math.max(0, Number(feeRupees || 0) - Number(paidRupees || 0)).toLocaleString("en-IN")}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setEditTarget(null)}
-                className="lp-btn-quiet px-4 py-2 text-xs"
+                onClick={() => setPaymentTarget(null)}
+                className="lp-btn-quiet px-3.5 py-2 text-xs"
               >
                 Cancel
               </button>
               <button
-                type="submit"
-                disabled={busyId === editTarget.profileId}
-                className="lp-btn-primary px-5 py-2 text-xs"
+                type="button"
+                disabled={busyId === paymentTarget.caseId}
+                onClick={() => void submitPayment("save")}
+                className="lp-btn-quiet px-3.5 py-2 text-xs"
               >
-                Save Changes
+                Save Payment
+              </button>
+              <button
+                type="button"
+                disabled={busyId === paymentTarget.caseId}
+                onClick={() => void submitPayment("accept")}
+                className="lp-btn-primary px-4 py-2 text-xs"
+              >
+                Accept &amp; Unlock Biodata
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {changesTarget?.caseId ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Request biodata changes"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cid = changesTarget.caseId!;
+              setChangesTarget(null);
+              void reviewProfile(cid, "request_changes", changesNote);
+            }}
+            className="lp-card w-full max-w-md space-y-4 p-6"
+          >
+            <h2 className="font-display text-2xl font-semibold text-[#303039]">
+              Request Changes — {changesTarget.subjectName ?? changesTarget.fullName}
+            </h2>
+            <label className="lp-label block text-xs">
+              Note for User
+              <textarea
+                required
+                rows={3}
+                placeholder="e.g., Please upload a clearer photo and add family details"
+                value={changesNote}
+                onChange={(e) => setChangesNote(e.target.value)}
+                className="lp-input mt-1.5"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setChangesTarget(null)}
+                className="lp-btn-quiet px-4 py-2 text-xs"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="lp-btn-primary px-4 py-2 text-xs">
+                Send Request
               </button>
             </div>
           </form>
+        </div>
+      ) : null}
+
+      {manageTarget ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Manage member"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="lp-card w-full max-w-md space-y-5 p-6">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-[#303039]">
+                  {manageTarget.subjectName ?? manageTarget.fullName}
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                  {manageTarget.refCode ?? manageTarget.accountId} · {manageTarget.caseState ?? "No Case"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManageTarget(null)}
+                className="lp-btn-quiet px-3 py-1.5 text-xs"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-xl border border-[var(--border-subtle)]">
+              {manageTarget.caseId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = manageTarget;
+                    setManageTarget(null);
+                    openPaymentModal(target);
+                  }}
+                  className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#8a6d1c] transition hover:bg-[#fbf6e8]"
+                >
+                  <span>Update Payment &amp; Accept</span>
+                  <span className="font-medium opacity-80">
+                    {manageTarget.paymentStatus} ({formatInrFromPaise(manageTarget.amountPaidPaise)})
+                  </span>
+                </button>
+              ) : null}
+
+              {manageTarget.profileId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pid = manageTarget.profileId!;
+                    setManageTarget(null);
+                    void openBiodata(pid);
+                  }}
+                  className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[var(--ink-primary)] transition hover:bg-[var(--bg-surface-subtle)]"
+                >
+                  <span>View Biodata &amp; Photos</span>
+                  <span className="font-medium text-[var(--ink-muted)]">
+                    {manageTarget.biodataSubmitted ? "Submitted" : "Not Submitted"}
+                  </span>
+                </button>
+              ) : null}
+
+              {manageTarget.caseId &&
+              manageTarget.caseState &&
+              manageTarget.caseState !== "Closed" &&
+              !["Active", "MatchSuggested", "MemberInterested", "BothConsented"].includes(
+                manageTarget.caseState,
+              ) ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={busyId === manageTarget.caseId}
+                    onClick={() => {
+                      const cid = manageTarget.caseId!;
+                      setManageTarget(null);
+                      void reviewProfile(cid, "approve");
+                    }}
+                    className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#2e7d4f] transition hover:bg-[#eef8f2]"
+                  >
+                    <span>Approve Biodata</span>
+                    <span className="font-medium opacity-80">Publish to matches</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === manageTarget.caseId}
+                    onClick={() => {
+                      const target = manageTarget;
+                      setManageTarget(null);
+                      setChangesTarget(target);
+                      setChangesNote("");
+                    }}
+                    className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#92400e] transition hover:bg-[#fbf3e0]"
+                  >
+                    <span>Request Changes</span>
+                    <span className="font-medium opacity-80">Notify user</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === manageTarget.caseId}
+                    onClick={() => {
+                      const cid = manageTarget.caseId!;
+                      setManageTarget(null);
+                      void reviewProfile(cid, "reject");
+                    }}
+                    className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#b43c3c] transition hover:bg-[#fdf2f2]"
+                  >
+                    <span>Reject</span>
+                    <span className="font-medium opacity-80">Close case</span>
+                  </button>
+                </>
+              ) : null}
+
+              <button
+                type="button"
+                disabled={busyId === manageTarget.accountId}
+                onClick={() => {
+                  const aid = manageTarget.accountId;
+                  const next = manageTarget.accountStatus === "active" ? "suspended" : "active";
+                  setManageTarget(null);
+                  void toggleAccountStatus(aid, next);
+                }}
+                className={`flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold transition ${
+                  manageTarget.accountStatus === "active"
+                    ? "text-[#b43c3c] hover:bg-[#fdf2f2]"
+                    : "text-[#2e7d4f] hover:bg-[#eef8f2]"
+                }`}
+              >
+                <span>
+                  {manageTarget.accountStatus === "active" ? "Suspend Account" : "Activate Account"}
+                </span>
+                <span className="font-medium opacity-80">{manageTarget.accountStatus}</span>
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>

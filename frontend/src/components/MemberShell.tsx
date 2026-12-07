@@ -38,6 +38,8 @@ export function MemberShell({
         method: "POST",
         csrfToken,
       });
+    } catch {
+      // Session already expired or signed out
     } finally {
       router.push("/login");
       router.refresh();
@@ -53,7 +55,7 @@ export function MemberShell({
       items: [
         { href: "/account", label: "Overview", icon: LayoutDashboard },
         { href: "/account/profiles/new", label: "Profile", icon: UserRound },
-        { href: "/account/suggestions", label: "Matches", icon: Sparkles },
+        { href: "/account/suggestions", label: "Find Matches", icon: Sparkles },
         {
           href: "/account/notifications",
           label: "Notices",

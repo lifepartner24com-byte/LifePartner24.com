@@ -25,6 +25,7 @@ export interface Stage1DraftPayload {
   preferredCallWindow: string;
   callLanguage: "en" | "te" | "hi";
   subjectCannotConsent: boolean;
+  phone?: string;
   declarationsAccepted: {
     authorised: boolean;
     adultKnows: boolean;
@@ -50,6 +51,7 @@ const DEFAULT_DRAFT: Stage1DraftPayload = {
   preferredCallWindow: "10:00 AM - 1:00 PM IST",
   callLanguage: "en",
   subjectCannotConsent: false,
+  phone: "",
   declarationsAccepted: {
     authorised: false,
     adultKnows: false,
@@ -62,10 +64,12 @@ export function Stage1IntakeWizard({
   csrfToken,
   lookups,
   initialDraft,
+  needsPhone = false,
 }: {
   csrfToken: string;
   lookups: Record<string, PublicLookupItem[]>;
   initialDraft: { draftId: string; step: number; data: Record<string, unknown> } | null;
+  needsPhone?: boolean;
 }) {
   const router = useRouter();
   const { pushToast } = useAppShell();
@@ -141,6 +145,7 @@ export function Stage1IntakeWizard({
           preferredCallWindow: form.preferredCallWindow.trim() || null,
           callLanguage: form.callLanguage,
           subjectCannotConsent: form.subjectCannotConsent,
+          ...(needsPhone && form.phone?.trim() ? { phone: form.phone.trim() } : {}),
           declarationsAccepted: form.declarationsAccepted,
         },
       });
@@ -201,6 +206,21 @@ export function Stage1IntakeWizard({
       <form onSubmit={(e) => void handleSubmit(e)} className="lp-card space-y-5 p-6 sm:p-8">
         {step === 1 ? (
           <div className="space-y-4">
+            {needsPhone ? (
+              <label className="lp-label block">
+                Mobile Number (for Admin &amp; WhatsApp updates) *
+                <input
+                  type="tel"
+                  required
+                  minLength={10}
+                  maxLength={20}
+                  placeholder="10-digit mobile number"
+                  value={form.phone ?? ""}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  className="lp-input mt-1.5"
+                />
+              </label>
+            ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="lp-label block">
                 Submitting profile for *

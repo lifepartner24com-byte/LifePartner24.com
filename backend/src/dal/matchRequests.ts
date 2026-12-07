@@ -1,0 +1,562 @@
+import type { Db } from "mongodb";
+import { asBuffer, getDbConnection, withTransaction } from "@/db/client";
+import { getCollections } from "@/db/collections";
+import { decryptField, generateId } from "@/services/crypto";
+import { writeAuditInTx } from "./audit";
+import { enqueueNotificationInTx } from "./notifications";
+import { assertStaffPermission } from "./permissions";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  type MemberPrincipal,
+  type StaffPrincipal,
+} from "./types";
+import { signFileAccessUrl } from "@/services/uploadPipeline";
+
+export interface PublicMatchProfileCard {
+  profileId: string;
+  refCode: string;
+  displayName: string;
+  gender: string;
+  ageYears: number;
+  heightCm: number | null;
+  maritalStatus: string;
+  motherTongueLabel: string | null;
+  currentCity: string | null;
+  educationSummary: string | null;
+  college: string | null;
+  occupationSummary: string | null;
+  designation: string | null;
+  employer: string | null;
+  hobbies: string | null;
+  personality: string | null;
+  lifestyle: string | null;
+  familyValues: string | null;
+  fatherOccupation: string | null;
+  motherOccupation: string | null;
+  siblings: string | null;
+  nativePlace: string | null;
+  photoUrl: string | null;
+}
+
+export interface MemberMatchRequestItem {
+  requestId: string;
+  fromProfileId: string;
+  toProfileId: string;
+  actionType: "like" | "accept";
+  status: string;
+  createdAt: number;
+  otherProfile: PublicMatchProfileCard;
+}
+
+export interface AdminMatchRequestRow {
+  requestId: string;
+  fromProfileId: string;
+  fromRefCode: string;
+  fromName: string;
+  toProfileId: string;
+  toRefCode: string;
+  toName: string;
+  actionType: "like" | "accept";
+  status: string;
+  createdAt: number;
+  sentAt: number | null;
+}
+
+function calcAgeYears(dobIso: string): number {
+  const dob = new Date(dobIso);
+  if (Number.isNaN(dob.getTime())) return 0;
+  return Math.max(18, Math.floor((Date.now() - dob.getTime()) / (365.25 * 24 * 60 * 60 * 1000)));
+}
+
+async function hydrateMatchCards(
+  db: Db,
+  profileRows: Array<{
+    id: string;
+    subjectName: string;
+    gender: string;
+    dobEnc: unknown;
+    maritalStatus: string;
+    heightCm: number | null;
+    motherTongueId: string | null;
+    cityId: string | null;
+    stateId: string;
+    educationSummary: string | null;
+    occupationSummary: string | null;
+    currentCaseId: string | null;
+  }>,
+  viewerSessionId: string,
+  now: number,
+): Promise<Map<string, PublicMatchProfileCard>> {
+  const cols = getCollections(db);
+  const pIds = profileRows.map((p) => p.id);
+  const cIds = profileRows.map((p) => p.currentCaseId).filter((x): x is string => Boolean(x));
+
+  const [biodataDocs, photoDocs, caseDocs, lookupDocs] = await Promise.all([
+    pIds.length > 0 ? cols.profileBiodata.findAll({ profileId: { $in: pIds } }) : Promise.resolve([]),
+    pIds.length > 0
+      ? cols.photos.findAll(
+          { profileId: { $in: pIds }, moderationStatus: "approved", deletedAt: null },
+          { sort: { isPrimary: -1, sortOrder: 1 } },
+        )
+      : Promise.resolve([]),
+    cIds.length > 0
+      ? cols.cases.findAll({ id: { $in: cIds } }, { projection: { id: 1, refCode: 1 } })
+      : Promise.resolve([]),
+    cols.lookupItems.findAll({ listKey: { $in: ["mother_tongue", "city", "state"] } }),
+  ]);
+
+  const bioMap = new Map(biodataDocs.map((b) => [b.profileId, b]));
+  const caseRefMap = new Map(caseDocs.map((c) => [c.id, c.refCode]));
+  const lookupMap = new Map(lookupDocs.map((l) => [l.id, l.labelEn]));
+  const primaryPhotoMap = new Map<string, string>();
+  for (const ph of photoDocs) {
+    if (!primaryPhotoMap.has(ph.profileId)) {
+      primaryPhotoMap.set(ph.profileId, ph.id);
+    }
+  }
+
+  const out = new Map<string, PublicMatchProfileCard>();
+  for (const p of profileRows) {
+    const dobIso = decryptField("profiles", "dob_enc", p.id, asBuffer(p.dobEnc as Buffer));
+    const bio = bioMap.get(p.id) as
+      | (typeof biodataDocs[number] & { currentCity?: string | null })
+      | undefined;
+
+    let familyJson: Record<string, string> = {};
+    if (bio?.familyEnc) {
+      try {
+        familyJson = JSON.parse(
+          decryptField("profile_biodata", "family_enc", p.id, asBuffer(bio.familyEnc)),
+        ) as Record<string, string>;
+      } catch {
+        familyJson = {};
+      }
+    }
+
+    const photoId = primaryPhotoMap.get(p.id);
+    const cityLabel =
+      bio?.currentCity ||
+      (p.cityId ? lookupMap.get(p.cityId) : null) ||
+      lookupMap.get(p.stateId) ||
+      null;
+
+    out.set(p.id, {
+      profileId: p.id,
+      refCode: (p.currentCaseId ? caseRefMap.get(p.currentCaseId) : null) ?? p.id.slice(0, 8),
+      displayName: bio?.fullName || p.subjectName,
+      gender: p.gender,
+      ageYears: calcAgeYears(dobIso),
+      heightCm: p.heightCm ?? null,
+      maritalStatus: p.maritalStatus,
+      motherTongueLabel: p.motherTongueId ? (lookupMap.get(p.motherTongueId) ?? null) : null,
+      currentCity: cityLabel,
+      educationSummary: p.educationSummary ?? null,
+      college: bio?.institution ?? null,
+      occupationSummary: p.occupationSummary ?? null,
+      designation: bio?.designation ?? null,
+      employer: bio?.employer ?? null,
+      hobbies: bio?.hobbies ?? null,
+      personality: familyJson.personality ?? null,
+      lifestyle: familyJson.lifestyle ?? null,
+      familyValues: familyJson.familyValues ?? null,
+      fatherOccupation: familyJson.fatherOccupation ?? null,
+      motherOccupation: familyJson.motherOccupation ?? null,
+      siblings: familyJson.siblings ?? null,
+      nativePlace: familyJson.nativePlace ?? null,
+      photoUrl: photoId ? signFileAccessUrl(photoId, viewerSessionId, "webp", 300, now).url : null,
+    });
+  }
+  return out;
+}
+
+export async function listFindMatchesForMember(
+  principal: MemberPrincipal,
+  caseId: string,
+  options: { now?: number; db?: Db } = {},
+): Promise<{
+  isApproved: boolean;
+  eligibleProfiles: PublicMatchProfileCard[];
+  incomingRequests: MemberMatchRequestItem[];
+  sentRequests: Array<{ requestId: string; toProfileId: string; actionType: string; status: string }>;
+}> {
+  if (principal.kind !== "member") throw new ForbiddenError("Member authentication required");
+  const db = options.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = options.now ?? Date.now();
+
+  const caseRow = await cols.cases.findOne({ id: caseId, accountId: principal.accountId });
+  if (!caseRow) throw new NotFoundError("Case not found");
+  const myProfile = await cols.profiles.findOne({ id: caseRow.profileId, deletedAt: null });
+  if (!myProfile) throw new NotFoundError("Profile not found");
+
+  const isApproved = Boolean(
+    myProfile.isMatchable === 1 ||
+      ["Active", "MatchSuggested", "MemberInterested", "BothConsented"].includes(caseRow.state),
+  );
+  if (!isApproved) {
+    return { isApproved: false, eligibleProfiles: [], incomingRequests: [], sentRequests: [] };
+  }
+
+  const targetGender = myProfile.gender === "male" ? "female" : "male";
+  const [eligibleRows, outgoingDocs, incomingDocs] = await Promise.all([
+    cols.profiles.findAll({
+      gender: targetGender,
+      isMatchable: 1,
+      pausedAt: null,
+      deletedAt: null,
+      id: { $ne: myProfile.id },
+    }),
+    cols.suggestions.findAll({
+      profileId: myProfile.id,
+      sentBy: { $in: [null, "__member_request__"] },
+    }),
+    cols.suggestions.findAll({
+      candidateProfileId: myProfile.id,
+      status: { $in: ["notified", "pending", "mutual_acceptance"] },
+    }),
+  ]);
+
+  const incomingFromIds = incomingDocs
+    .map((d) => d.profileId)
+    .filter((pid) => !eligibleRows.some((e) => e.id === pid));
+  const extraIncomingProfiles =
+    incomingFromIds.length > 0
+      ? await cols.profiles.findAll({ id: { $in: incomingFromIds }, deletedAt: null })
+      : [];
+
+  const allProfiles = [...eligibleRows, ...extraIncomingProfiles];
+  const cardMap = await hydrateMatchCards(db, allProfiles, principal.sessionId, now);
+
+  const sentRequests = outgoingDocs
+    .map((d) => {
+      const ext = d as typeof d & { actionType?: "like" | "accept" };
+      if (!ext.actionType) return null;
+      return {
+        requestId: d.id,
+        toProfileId: d.candidateProfileId,
+        actionType: ext.actionType,
+        status: d.status,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const incomingRequests: MemberMatchRequestItem[] = [];
+  for (const d of incomingDocs) {
+    const ext = d as typeof d & { actionType?: "like" | "accept" };
+    const card = cardMap.get(d.profileId);
+    if (!card) continue;
+    incomingRequests.push({
+      requestId: d.id,
+      fromProfileId: d.profileId,
+      toProfileId: d.candidateProfileId,
+      actionType: ext.actionType ?? "like",
+      status: d.status,
+      createdAt: d.createdAt,
+      otherProfile: card,
+    });
+  }
+
+  return {
+    isApproved: true,
+    eligibleProfiles: eligibleRows
+      .map((r) => cardMap.get(r.id))
+      .filter((x): x is PublicMatchProfileCard => Boolean(x)),
+    incomingRequests,
+    sentRequests,
+  };
+}
+
+export async function submitMemberMatchRequest(
+  principal: MemberPrincipal,
+  input: {
+    caseId: string;
+    targetProfileId: string;
+    actionType: "like" | "accept";
+    now?: number;
+    db?: Db;
+  },
+): Promise<{ requestId: string; status: string }> {
+  if (principal.kind !== "member") throw new ForbiddenError("Member authentication required");
+  const db = input.db ?? (await getDbConnection()).db;
+  const now = input.now ?? Date.now();
+
+  return withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    const caseRow = await txCols.cases.findOne({ id: input.caseId, accountId: principal.accountId });
+    if (!caseRow) throw new NotFoundError("Case not found");
+
+    const targetProfile = await txCols.profiles.findOne({
+      id: input.targetProfileId,
+      isMatchable: 1,
+      deletedAt: null,
+    });
+    if (!targetProfile) throw new NotFoundError("Target profile is not available");
+
+    const existing = await txCols.suggestions.findOne({
+      profileId: caseRow.profileId,
+      candidateProfileId: input.targetProfileId,
+    });
+    if (existing) {
+      await txCols.suggestions.updateOne(
+        { id: existing.id },
+        {
+          $set: {
+            actionType: input.actionType,
+            status: existing.status === "rejected" ? "requested" : existing.status,
+            memberResponse: input.actionType,
+            memberRespondedAt: now,
+          },
+        },
+      );
+      return { requestId: existing.id, status: existing.status };
+    }
+
+    const reqId = generateId();
+    await txCols.suggestions.insertOne({
+      _id: reqId,
+      id: reqId,
+      caseId: caseRow.id,
+      profileId: caseRow.profileId,
+      candidateProfileId: input.targetProfileId,
+      score: 100,
+      breakdownJson: "{}",
+      status: "requested",
+      actionType: input.actionType,
+      sentBy: null,
+      sentAt: null,
+      memberResponse: input.actionType,
+      memberRespondedAt: now,
+      createdAt: now,
+    } as never);
+
+    const alertId = generateId();
+    await txCols.staffAlerts.insertOne({
+      _id: alertId,
+      id: alertId,
+      kind: "match_request",
+      targetRole: "admin",
+      caseId: caseRow.id,
+      staffUserId: null,
+      createdAt: now,
+      acknowledgedBy: null,
+      acknowledgedAt: null,
+    });
+
+    await writeAuditInTx(principal, txDb, {
+      action: "member.match_request_sent",
+      entityType: "suggestion",
+      entityId: reqId,
+      caseId: caseRow.id,
+      outcome: "success",
+      metadata: { targetProfileId: input.targetProfileId, actionType: input.actionType },
+    });
+
+    return { requestId: reqId, status: "requested" };
+  }, db);
+}
+
+export async function respondToIncomingMatchRequest(
+  principal: MemberPrincipal,
+  input: {
+    requestId: string;
+    decision: "accept" | "reject" | "pending";
+    now?: number;
+    db?: Db;
+  },
+): Promise<{ status: string; mutualAcceptance: boolean }> {
+  if (principal.kind !== "member") throw new ForbiddenError("Member authentication required");
+  const db = input.db ?? (await getDbConnection()).db;
+  const now = input.now ?? Date.now();
+
+  return withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    const reqDoc = await txCols.suggestions.findOne({ id: input.requestId });
+    if (!reqDoc) throw new NotFoundError("Match request not found");
+
+    const myProfile = await txCols.profiles.findOne({
+      id: reqDoc.candidateProfileId,
+      accountId: principal.accountId,
+      deletedAt: null,
+    });
+    if (!myProfile) throw new NotFoundError("Match request not found");
+
+    const fromProfile = await txCols.profiles.findOne({ id: reqDoc.profileId });
+    if (!fromProfile) throw new NotFoundError("Sender profile not found");
+
+    if (input.decision === "pending") {
+      await txCols.suggestions.updateOne({ id: reqDoc.id }, { $set: { status: "pending" } });
+      return { status: "pending", mutualAcceptance: false };
+    }
+
+    if (input.decision === "reject") {
+      await txCols.suggestions.updateOne(
+        { id: reqDoc.id },
+        { $set: { status: "rejected", memberResponse: "rejected", memberRespondedAt: now } },
+      );
+      await enqueueNotificationInTx(principal, txDb, {
+        accountId: fromProfile.accountId,
+        templateKey: "case_closed",
+        channel: "in_app",
+        vars: { ref: "Your match interest was declined by the other family." },
+        now,
+      });
+      return { status: "rejected", mutualAcceptance: false };
+    }
+
+    // Accepted by User B -> mutual acceptance!
+    await txCols.suggestions.updateOne(
+      { id: reqDoc.id },
+      {
+        $set: {
+          status: "mutual_acceptance",
+          memberResponse: "accepted",
+          memberRespondedAt: now,
+        },
+      },
+    );
+
+    const existingIntro = await txCols.introductions.findOne({
+      $or: [
+        { aProfileId: reqDoc.profileId, bProfileId: reqDoc.candidateProfileId },
+        { aProfileId: reqDoc.candidateProfileId, bProfileId: reqDoc.profileId },
+      ],
+    });
+    if (!existingIntro && fromProfile.currentCaseId && myProfile.currentCaseId) {
+      const introId = generateId();
+      await txCols.introductions.insertOne({
+        _id: introId,
+        id: introId,
+        suggestionId: reqDoc.id,
+        aCaseId: fromProfile.currentCaseId,
+        aProfileId: fromProfile.id,
+        bCaseId: myProfile.currentCaseId,
+        bProfileId: myProfile.id,
+        pairKey: [fromProfile.id, myProfile.id].sort().join("::"),
+        state: "consented",
+        aConsentId: null,
+        bConsentId: null,
+        detailsSharedAt: null,
+        sharedBy: null,
+        closeReason: null,
+        createdAt: now,
+        updatedAt: now,
+        closedAt: null,
+      });
+    }
+
+    const alertId = generateId();
+    await txCols.staffAlerts.insertOne({
+      _id: alertId,
+      id: alertId,
+      kind: "mutual_acceptance",
+      targetRole: "admin",
+      caseId: fromProfile.currentCaseId ?? null,
+      staffUserId: null,
+      createdAt: now,
+      acknowledgedBy: null,
+      acknowledgedAt: null,
+    });
+
+    await enqueueNotificationInTx(principal, txDb, {
+      accountId: fromProfile.accountId,
+      templateKey: "stage2_unlocked",
+      channel: "in_app",
+      vars: { ref: "Mutual Acceptance! Our office will contact both families to schedule an office visit." },
+      now,
+    });
+
+    return { status: "mutual_acceptance", mutualAcceptance: true };
+  }, db);
+}
+
+export async function listAdminMatchRequests(
+  principal: StaffPrincipal,
+  options: { db?: Db } = {},
+): Promise<AdminMatchRequestRow[]> {
+  assertStaffPermission(principal, "P03");
+  const db = options.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+
+  const reqs = await cols.suggestions.findAll(
+    { actionType: { $in: ["like", "accept"] } } as never,
+    { sort: { createdAt: -1 } },
+  );
+  if (reqs.length === 0) return [];
+
+  const profileIds = Array.from(
+    new Set(reqs.flatMap((r) => [r.profileId, r.candidateProfileId])),
+  );
+  const profiles = await cols.profiles.findAll({ id: { $in: profileIds } });
+  const caseIds = profiles.map((p) => p.currentCaseId).filter((x): x is string => Boolean(x));
+  const cases = caseIds.length > 0 ? await cols.cases.findAll({ id: { $in: caseIds } }) : [];
+
+  const pMap = new Map(profiles.map((p) => [p.id, p]));
+  const cMap = new Map(cases.map((c) => [c.id, c.refCode]));
+
+  return reqs.map((r) => {
+    const ext = r as typeof r & { actionType?: "like" | "accept" };
+    const fromP = pMap.get(r.profileId);
+    const toP = pMap.get(r.candidateProfileId);
+    return {
+      requestId: r.id,
+      fromProfileId: r.profileId,
+      fromRefCode: (fromP?.currentCaseId ? cMap.get(fromP.currentCaseId) : null) ?? r.profileId.slice(0, 8),
+      fromName: fromP?.subjectName ?? "Member",
+      toProfileId: r.candidateProfileId,
+      toRefCode: (toP?.currentCaseId ? cMap.get(toP.currentCaseId) : null) ?? r.candidateProfileId.slice(0, 8),
+      toName: toP?.subjectName ?? "Member",
+      actionType: ext.actionType ?? "like",
+      status: r.status,
+      createdAt: r.createdAt,
+      sentAt: r.sentAt,
+    };
+  });
+}
+
+export async function adminSendInterestNotification(
+  principal: StaffPrincipal,
+  requestId: string,
+  options: { now?: number; db?: Db } = {},
+): Promise<{ status: string }> {
+  assertStaffPermission(principal, "P03");
+  const db = options.db ?? (await getDbConnection()).db;
+  const now = options.now ?? Date.now();
+
+  return withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    const reqDoc = await txCols.suggestions.findOne({ id: requestId });
+    if (!reqDoc) throw new NotFoundError("Match request not found");
+
+    const toProfile = await txCols.profiles.findOne({ id: reqDoc.candidateProfileId });
+    if (!toProfile) throw new NotFoundError("Target profile not found");
+
+    if (reqDoc.status === "requested") {
+      await txCols.suggestions.updateOne(
+        { id: reqDoc.id },
+        { $set: { status: "notified", sentBy: principal.staffId, sentAt: now } },
+      );
+    }
+
+    await enqueueNotificationInTx(principal, txDb, {
+      accountId: toProfile.accountId,
+      templateKey: "stage2_unlocked",
+      channel: "in_app",
+      vars: {
+        ref: "Someone is interested in your profile! Open Find Matches to view details and respond.",
+      },
+      now,
+    });
+
+    await writeAuditInTx(principal, txDb, {
+      action: "admin.interest_notification_sent",
+      entityType: "suggestion",
+      entityId: reqDoc.id,
+      caseId: reqDoc.caseId,
+      outcome: "success",
+    });
+
+    return { status: "notified" };
+  }, db);
+}

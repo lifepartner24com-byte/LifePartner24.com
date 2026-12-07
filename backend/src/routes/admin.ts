@@ -19,7 +19,9 @@ import {
   adminListAuditLogs,
   adminReviewProfileDecision,
   adminRunRetentionJob,
+  adminSendInterestNotification,
   adminSetUserAccountStatus,
+  adminUpdateCasePayment,
   adminUpdatePermittedProfileInfo,
   adminUpsertContentPage,
   adminUpsertFaq,
@@ -33,6 +35,7 @@ import {
   getAdminDashboardMetrics,
   getAdminOverview,
   getStaffCaseFullProfile,
+  listAdminMatchRequests,
   getStaffCaseWorkspace,
   getStaffQueueOverview,
   listAdminUsersAndProfiles,
@@ -301,14 +304,21 @@ const introActionSchema = z.discriminatedUnion("action", [
     mode: z.enum(["office", "other_venue", "video", "phone"]),
     locationNote: z.string().max(400).optional().nullable(),
   }),
+  z.object({
+    action: z.literal("send_interest_notification"),
+    requestId: z.string().min(4).max(64),
+  }),
 ]);
 
 adminRouter.get("/api/admin/introductions", async (req, res) => {
   try {
     const { principal } = await requireStaffPrincipal(req, { checkCsrf: false });
-    const items = await listStaffIntroductionsQueue(principal);
+    const [items, matchRequests] = await Promise.all([
+      listStaffIntroductionsQueue(principal),
+      listAdminMatchRequests(principal),
+    ]);
     applyHeaders(res, NO_STORE_HEADERS);
-    return res.status(200).json({ introductions: items });
+    return res.status(200).json({ introductions: items, matchRequests });
   } catch (err) {
     return handleApiError(res, err, "Unable to load introductions");
   }
@@ -320,6 +330,10 @@ adminRouter.post("/api/admin/introductions", async (req, res) => {
     const body = introActionSchema.parse(req.body);
     applyHeaders(res, NO_STORE_HEADERS);
 
+    if (body.action === "send_interest_notification") {
+      const result = await adminSendInterestNotification(principal, body.requestId);
+      return res.status(200).json(result);
+    }
     if (body.action === "share_details") {
       await markIntroductionDetailsShared(principal, body);
       return res.status(200).json({ ok: true });
@@ -336,7 +350,7 @@ const ledgerActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("record"),
     caseId: z.string().min(4).max(64),
-    planId: z.string().min(2).max(64),
+    planId: z.string().max(64).optional().nullable(),
     amountPaise: z.number().int().positive(),
     mode: z.enum(["upi", "bank_transfer", "cash"]),
     transactionRef: z.string().max(40).optional().nullable(),
@@ -715,8 +729,15 @@ const usersActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("review_profile"),
     caseId: z.string().min(4).max(64),
-    decision: z.enum(["approve", "reject"]),
+    decision: z.enum(["approve", "reject", "request_changes"]),
     reason: z.string().max(200).optional().nullable(),
+  }),
+  z.object({
+    action: z.literal("update_payment"),
+    caseId: z.string().min(4).max(64),
+    feeTotalPaise: z.number().int().min(0),
+    amountPaidPaise: z.number().int().min(0),
+    processAction: z.enum(["save", "accept", "reject"]).optional(),
   }),
 ]);
 
@@ -773,6 +794,10 @@ adminRouter.post("/api/admin/users", async (req, res) => {
     if (body.action === "edit_profile") {
       await adminUpdatePermittedProfileInfo(principal, body);
       return res.status(200).json({ ok: true });
+    }
+    if (body.action === "update_payment") {
+      const result = await adminUpdateCasePayment(principal, body);
+      return res.status(200).json(result);
     }
 
     const result = await adminReviewProfileDecision(principal, body);

@@ -41,13 +41,39 @@ export function Stage2BiodataClient({
   const [nakshatra, setNakshatra] = useState(detail.biodata?.nakshatra ?? "");
   const [rashi, setRashi] = useState(detail.biodata?.rashi ?? "");
   const [churchDiocese, setChurchDiocese] = useState(detail.biodata?.churchDiocese ?? "");
+  const [fatherName, setFatherName] = useState(detail.biodata?.family?.fatherName ?? "");
   const [fatherOccupation, setFatherOccupation] = useState(
     detail.biodata?.family?.fatherOccupation ?? "",
   );
+  const [motherName, setMotherName] = useState(detail.biodata?.family?.motherName ?? "");
   const [motherOccupation, setMotherOccupation] = useState(
     detail.biodata?.family?.motherOccupation ?? "",
   );
+  const [siblings, setSiblings] = useState(detail.biodata?.family?.siblings ?? "");
   const [nativePlace, setNativePlace] = useState(detail.biodata?.family?.nativePlace ?? "");
+  const [currentCity, setCurrentCity] = useState(detail.biodata?.currentCity ?? "");
+  const [institution, setInstitution] = useState(detail.biodata?.institution ?? "");
+  const [yearOfPassing, setYearOfPassing] = useState(detail.biodata?.yearOfPassing ?? "");
+  const [workCity, setWorkCity] = useState(detail.biodata?.workCity ?? "");
+  const [personality, setPersonality] = useState(detail.biodata?.family?.personality ?? "");
+  const [lifestyle, setLifestyle] = useState(detail.biodata?.family?.lifestyle ?? "");
+  const [hobbies, setHobbies] = useState(detail.biodata?.hobbies ?? "");
+  const [familyValues, setFamilyValues] = useState(detail.biodata?.family?.familyValues ?? "");
+  const [contactPerson, setContactPerson] = useState(
+    detail.biodata?.family?.contactPerson ?? "Self",
+  );
+  const [familyContactPhone, setFamilyContactPhone] = useState(
+    detail.biodata?.familyContactPhone ?? "",
+  );
+  const [contactEmail, setContactEmail] = useState(detail.biodata?.family?.contactEmail ?? "");
+
+  const [computedAge] = useState<number | null>(() => {
+    if (!detail.profile.dobIso) return null;
+    const dob = new Date(detail.profile.dobIso);
+    if (Number.isNaN(dob.getTime())) return null;
+    const diff = Date.now() - dob.getTime();
+    return Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000));
+  });
 
   const [ageMin, setAgeMin] = useState(detail.preferences?.ageMin?.toString() ?? "22");
   const [ageMax, setAgeMax] = useState(detail.preferences?.ageMax?.toString() ?? "32");
@@ -114,6 +140,11 @@ export function Stage2BiodataClient({
           educationSummary,
           occupationSummary,
           fullName,
+          currentCity: currentCity || null,
+          institution: institution || null,
+          yearOfPassing: yearOfPassing || null,
+          workCity: workCity || null,
+          hobbies: hobbies || null,
           designation,
           employer,
           annualIncome: annualIncome || null,
@@ -121,9 +152,32 @@ export function Stage2BiodataClient({
           nakshatra: nakshatra || null,
           rashi: rashi || null,
           churchDiocese: churchDiocese || null,
+          familyContactPhone: familyContactPhone || null,
           family:
-            fatherOccupation || motherOccupation || nativePlace
-              ? { fatherOccupation, motherOccupation, nativePlace }
+            fatherName ||
+            fatherOccupation ||
+            motherName ||
+            motherOccupation ||
+            siblings ||
+            nativePlace ||
+            personality ||
+            lifestyle ||
+            familyValues ||
+            contactPerson ||
+            contactEmail
+              ? {
+                  fatherName,
+                  fatherOccupation,
+                  motherName,
+                  motherOccupation,
+                  siblings,
+                  nativePlace,
+                  personality,
+                  lifestyle,
+                  familyValues,
+                  contactPerson,
+                  contactEmail,
+                }
               : null,
           preferences: {
             ageMin: Number(ageMin),
@@ -446,6 +500,25 @@ export function Stage2BiodataClient({
                   )}
 
                   <label className="lp-label">
+                    Current City
+                    <input
+                      type="text"
+                      value={currentCity}
+                      onChange={(e) => setCurrentCity(e.target.value)}
+                      placeholder="e.g., Hyderabad"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                    />
+                  </label>
+                  <label className="lp-label">
+                    Age (from DOB {detail.profile.dobIso})
+                    <input
+                      type="text"
+                      disabled
+                      value={computedAge !== null ? `${computedAge} yrs` : "—"}
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm opacity-75"
+                    />
+                  </label>
+                  <label className="lp-label">
                     Annual Income (optional)
                     <input
                       type="text"
@@ -459,32 +532,36 @@ export function Stage2BiodataClient({
 
                 <details className="border-t border-[var(--border-subtle)] pt-3">
                   <summary className="cursor-pointer text-xs font-semibold text-[var(--accent-gold-text)] select-none">
-                    Optional: Lifestyle, Career &amp; Community Notes
+                    Education, Career &amp; Work City
                   </summary>
                   <div className="mt-3 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                     <label className="lp-label">
-                      Smoking
-                      <select
-                        value={smoke}
-                        onChange={(e) => setSmoke(e.target.value)}
+                      College / University
+                      <input
+                        type="text"
+                        value={institution}
+                        onChange={(e) => setInstitution(e.target.value)}
                         className="lp-input !min-h-[40px] !py-1.5 text-sm"
-                      >
-                        <option value="no">No</option>
-                        <option value="occasionally">Occasionally</option>
-                        <option value="yes">Yes</option>
-                      </select>
+                      />
                     </label>
                     <label className="lp-label">
-                      Drinking
-                      <select
-                        value={drink}
-                        onChange={(e) => setDrink(e.target.value)}
+                      Year of Passing
+                      <input
+                        type="text"
+                        value={yearOfPassing}
+                        onChange={(e) => setYearOfPassing(e.target.value)}
+                        placeholder="e.g., 2021"
                         className="lp-input !min-h-[40px] !py-1.5 text-sm"
-                      >
-                        <option value="no">No</option>
-                        <option value="occasionally">Occasionally</option>
-                        <option value="yes">Yes</option>
-                      </select>
+                      />
+                    </label>
+                    <label className="lp-label">
+                      Work City
+                      <input
+                        type="text"
+                        value={workCity}
+                        onChange={(e) => setWorkCity(e.target.value)}
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      />
                     </label>
                     <label className="lp-label">
                       Designation
@@ -496,7 +573,7 @@ export function Stage2BiodataClient({
                       />
                     </label>
                     <label className="lp-label">
-                      Employer
+                      Employer / Company
                       <input
                         type="text"
                         value={employer}
@@ -504,7 +581,7 @@ export function Stage2BiodataClient({
                         className="lp-input !min-h-[40px] !py-1.5 text-sm"
                       />
                     </label>
-                    <label className="lp-label sm:col-span-2">
+                    <label className="lp-label">
                       Other Community Details
                       <input
                         type="text"
@@ -524,9 +601,139 @@ export function Stage2BiodataClient({
 
                 <details className="border-t border-[var(--border-subtle)] pt-3">
                   <summary className="cursor-pointer text-xs font-semibold text-[var(--accent-gold-text)] select-none">
-                    Optional: Family &amp; {religionId === "rel_hindu" ? "Horoscope" : "Parish"} Details
+                    Family, About Me &amp; Contact Details
                   </summary>
                   <div className="mt-3 space-y-3.5">
+                    <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                      <label className="lp-label">
+                        Father&apos;s Name
+                        <input
+                          type="text"
+                          value={fatherName}
+                          onChange={(e) => setFatherName(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Father&apos;s Occupation
+                        <input
+                          type="text"
+                          value={fatherOccupation}
+                          onChange={(e) => setFatherOccupation(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Mother&apos;s Name
+                        <input
+                          type="text"
+                          value={motherName}
+                          onChange={(e) => setMotherName(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Mother&apos;s Occupation
+                        <input
+                          type="text"
+                          value={motherOccupation}
+                          onChange={(e) => setMotherOccupation(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Siblings (count &amp; status)
+                        <input
+                          type="text"
+                          value={siblings}
+                          onChange={(e) => setSiblings(e.target.value)}
+                          placeholder="e.g., 1 Sister (Married)"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Native Place
+                        <input
+                          type="text"
+                          value={nativePlace}
+                          onChange={(e) => setNativePlace(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <label className="lp-label">
+                        Personality
+                        <input
+                          type="text"
+                          value={personality}
+                          onChange={(e) => setPersonality(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Lifestyle
+                        <input
+                          type="text"
+                          value={lifestyle}
+                          onChange={(e) => setLifestyle(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Hobbies
+                        <input
+                          type="text"
+                          value={hobbies}
+                          onChange={(e) => setHobbies(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Family Values
+                        <input
+                          type="text"
+                          value={familyValues}
+                          onChange={(e) => setFamilyValues(e.target.value)}
+                          placeholder="Traditional / Moderate"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid gap-3.5 sm:grid-cols-3">
+                      <label className="lp-label">
+                        Contact Person
+                        <select
+                          value={contactPerson}
+                          onChange={(e) => setContactPerson(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        >
+                          <option value="Self">Self</option>
+                          <option value="Parent">Parent</option>
+                        </select>
+                      </label>
+                      <label className="lp-label">
+                        Phone / WhatsApp Number
+                        <input
+                          type="tel"
+                          value={familyContactPhone}
+                          onChange={(e) => setFamilyContactPhone(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Contact Email ID
+                        <input
+                          type="email"
+                          value={contactEmail}
+                          onChange={(e) => setContactEmail(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                    </div>
+
                     {religionId === "rel_hindu" ? (
                       <div className="grid gap-3.5 sm:grid-cols-3">
                         <label className="lp-label">
@@ -569,33 +776,30 @@ export function Stage2BiodataClient({
                       </label>
                     )}
 
-                    <div className="grid gap-3.5 sm:grid-cols-3">
+                    <div className="grid gap-3.5 sm:grid-cols-2">
                       <label className="lp-label">
-                        Father&apos;s Occupation
-                        <input
-                          type="text"
-                          value={fatherOccupation}
-                          onChange={(e) => setFatherOccupation(e.target.value)}
+                        Smoking
+                        <select
+                          value={smoke}
+                          onChange={(e) => setSmoke(e.target.value)}
                           className="lp-input !min-h-[40px] !py-1.5 text-sm"
-                        />
+                        >
+                          <option value="no">No</option>
+                          <option value="occasionally">Occasionally</option>
+                          <option value="yes">Yes</option>
+                        </select>
                       </label>
                       <label className="lp-label">
-                        Mother&apos;s Occupation
-                        <input
-                          type="text"
-                          value={motherOccupation}
-                          onChange={(e) => setMotherOccupation(e.target.value)}
+                        Drinking
+                        <select
+                          value={drink}
+                          onChange={(e) => setDrink(e.target.value)}
                           className="lp-input !min-h-[40px] !py-1.5 text-sm"
-                        />
-                      </label>
-                      <label className="lp-label">
-                        Native Place
-                        <input
-                          type="text"
-                          value={nativePlace}
-                          onChange={(e) => setNativePlace(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
-                        />
+                        >
+                          <option value="no">No</option>
+                          <option value="occasionally">Occasionally</option>
+                          <option value="yes">Yes</option>
+                        </select>
                       </label>
                     </div>
                   </div>

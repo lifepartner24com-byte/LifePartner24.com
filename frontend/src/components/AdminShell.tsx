@@ -12,7 +12,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  MessageSquare,
   Settings,
   ShieldCheck,
   Users,
@@ -38,8 +37,7 @@ const ADMIN_NAV_GROUPS: ReadonlyArray<{
     group: "Operations",
     items: [
       { href: "/admin/review", label: "Moderation", icon: FileCheck2, exact: false },
-      { href: "/admin/enquiries", label: "Enquiries", icon: MessageSquare, exact: false },
-      { href: "/admin/introductions", label: "Introductions", icon: Handshake, exact: false },
+      { href: "/admin/introductions", label: "Match Requests", icon: Handshake, exact: false },
       { href: "/admin/meetings", label: "Meetings", icon: Calendar, exact: false },
       { href: "/admin/ledger", label: "Ledger", icon: IndianRupee, exact: false },
     ],

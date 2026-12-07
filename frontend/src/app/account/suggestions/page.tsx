@@ -5,7 +5,7 @@ import {
   type SuggestionCardItem,
 } from "@/components/MemberSuggestionsClient";
 import { fetchBackendSsr, UnauthorizedError } from "@/lib/backendClient";
-import type { MemberDashboardSummary } from "@/lib/contracts";
+import type { FindMatchesPayload, MemberDashboardSummary } from "@/lib/contracts";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +22,7 @@ export default async function MemberSuggestionsPage({
     dashboard: MemberDashboardSummary;
     activeCaseId: string | null;
     suggestions: SuggestionCardItem[];
+    findMatches: FindMatchesPayload;
   };
   try {
     payload = await fetchBackendSsr(`/api/internal/ssr/account/suggestions${qs}`);
@@ -50,6 +51,7 @@ export default async function MemberSuggestionsPage({
         casesWithOpen={casesWithOpen}
         selectedCaseId={payload.activeCaseId}
         initialItems={payload.suggestions}
+        findMatches={payload.findMatches}
       />
     </MemberShell>
   );

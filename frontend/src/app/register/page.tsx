@@ -5,9 +5,13 @@ import { loadPublicShellContext } from "@/lib/publicShell";
 
 export const dynamic = "force-dynamic";
 
-export default async function RegisterPage() {
-  const { navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken } =
-    await loadPublicShellContext();
+export default async function RegisterPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const [{ navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken }, query] =
+    await Promise.all([loadPublicShellContext(), searchParams]);
 
   if (isMemberSignedIn) {
     redirect("/account");
@@ -24,7 +28,7 @@ export default async function RegisterPage() {
       csrfToken={csrfToken}
     >
       <div className="py-4 sm:py-8">
-        <MemberRegisterClient />
+        <MemberRegisterClient initialErrorCode={query.error} />
       </div>
     </PublicShell>
   );

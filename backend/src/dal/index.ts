@@ -9,6 +9,7 @@ export * from "./health";
 export * from "./consents";
 export * from "./ledger";
 export * from "./matching";
+export * from "./matchRequests";
 export * from "./notifications";
 export * from "./uploads";
 export * from "./publicSite";
