@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { apiRequest } from "@/lib/format";
-import { WeddingRingsSpinner } from "./UiPrimitives";
+import { ThreadSnapSpinner, WeddingRingsSpinner } from "./UiPrimitives";
 
 export function MemberShell({
   csrfToken,
@@ -32,10 +32,12 @@ export function MemberShell({
   const router = useRouter();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [pendingNav, setPendingNav] = useState<{ href: string; from: string } | null>(null);
   const pendingHref = pendingNav && pendingNav.from === pathname ? pendingNav.href : null;
 
   const logout = async () => {
+    setLoggingOut(true);
     try {
       await apiRequest("/api/auth/logout", {
         method: "POST",
@@ -44,8 +46,7 @@ export function MemberShell({
     } catch {
       // Session already expired or signed out
     } finally {
-      router.push("/login");
-      router.refresh();
+      router.replace("/login");
     }
   };
 
@@ -223,11 +224,21 @@ export function MemberShell({
               </Link>
               <button
                 type="button"
+                disabled={loggingOut}
                 onClick={() => void logout()}
                 className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[36px] !px-3 !text-xs"
               >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Logout</span>
+                {loggingOut ? (
+                  <>
+                    <ThreadSnapSpinner size="sm" />
+                    <span>Signing out...</span>
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Logout</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -286,13 +297,24 @@ export function MemberShell({
         </header>
 
         <main id="main-content" className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
-          {pendingHref ? (
+          {pendingHref || loggingOut ? (
             <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[#faf9f1]/55 backdrop-blur-[2px] lg:left-64">
               <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-6 py-4 shadow-[var(--shadow-elevated)]">
-                <WeddingRingsSpinner size="lg" />
-                <p className="text-xs font-medium tracking-wide text-[var(--ink-secondary)]">
-                  Opening page...
-                </p>
+                {loggingOut ? (
+                  <>
+                    <ThreadSnapSpinner size="lg" />
+                    <p className="text-xs font-medium tracking-wide text-[var(--ink-secondary)]">
+                      Signing out...
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <WeddingRingsSpinner size="lg" />
+                    <p className="text-xs font-medium tracking-wide text-[var(--ink-secondary)]">
+                      Opening page...
+                    </p>
+                  </>
+                )}
               </div>
             </div>
           ) : null}

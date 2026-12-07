@@ -179,6 +179,79 @@ export function WeddingRingsSpinner({
   );
 }
 
+export function ThreadSnapSpinner({
+  size = "md",
+  label,
+}: {
+  size?: "sm" | "md" | "lg";
+  label?: string;
+}) {
+  const dims =
+    size === "sm" ? "h-4 w-6" : size === "lg" ? "h-10 w-16" : "h-6 w-10";
+  return (
+    <span className="inline-flex items-center gap-2.5" role="status" aria-live="polite">
+      <svg
+        viewBox="0 0 64 32"
+        fill="none"
+        className={`${dims} shrink-0 overflow-visible`}
+        aria-hidden="true"
+      >
+        {/* Left Crimson Red Thread */}
+        <g className="lp-thread-left">
+          <path
+            d="M 4 16 Q 15 11 28 16"
+            stroke="#DC2626"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 6 18 Q 16 14 27 16"
+            stroke="#991B1B"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </g>
+
+        {/* Right Crimson Red Thread */}
+        <g className="lp-thread-right">
+          <path
+            d="M 36 16 Q 49 21 60 16"
+            stroke="#DC2626"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 37 16 Q 48 18 58 14"
+            stroke="#991B1B"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </g>
+
+        {/* Snap Fray Sparks */}
+        <g className="lp-snap-burst">
+          <path
+            d="M 32 6 L 32 10 M 32 22 L 32 26 M 27 9 L 29 12 M 37 9 L 35 12 M 27 23 L 29 20 M 37 23 L 35 20"
+            stroke="#EF4444"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </g>
+
+        {/* Center Red Tied Knot */}
+        <g className="lp-knot-center">
+          <circle cx="32" cy="16" r="4" fill="#DC2626" stroke="#7F1D1D" strokeWidth="1.6" />
+        </g>
+      </svg>
+      {label ? (
+        <span className="text-xs font-medium tracking-wide text-[var(--ink-secondary)]">
+          {label}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 export function BusyButtonContent({
   busy,
   idleLabel,

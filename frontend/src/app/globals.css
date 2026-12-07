@@ -425,6 +425,59 @@ main>section:nth-of-type(6) {
   animation: lp-ring-orbit-rev 1.8s ease-in-out infinite;
 }
 
+@keyframes lp-thread-snap-left {
+  0% { transform: translateX(0) rotate(0deg); }
+  22% { transform: translateX(-1.5px) scaleX(1.06) rotate(0deg); }
+  38% { transform: translateX(-9px) rotate(-14deg); }
+  65% { transform: translateX(-7px) rotate(-9deg); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+
+@keyframes lp-thread-snap-right {
+  0% { transform: translateX(0) rotate(0deg); }
+  22% { transform: translateX(1.5px) scaleX(1.06) rotate(0deg); }
+  38% { transform: translateX(9px) rotate(14deg); }
+  65% { transform: translateX(7px) rotate(9deg); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+
+@keyframes lp-knot-spark {
+  0%, 15% { opacity: 1; transform: scale(1); }
+  28% { opacity: 1; transform: scale(1.45); }
+  42%, 85% { opacity: 0; transform: scale(0.2); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes lp-snap-burst {
+  0%, 24% { opacity: 0; transform: scale(0.3); }
+  36% { opacity: 1; transform: scale(1.25); }
+  65%, 100% { opacity: 0; transform: scale(1.7); }
+}
+
+.lp-thread-left {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: lp-thread-snap-left 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lp-thread-right {
+  transform-box: fill-box;
+  transform-origin: right center;
+  animation: lp-thread-snap-right 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lp-knot-center {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lp-knot-spark 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.lp-snap-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lp-snap-burst 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   *,
