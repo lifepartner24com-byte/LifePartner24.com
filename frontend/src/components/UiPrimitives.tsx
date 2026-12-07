@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ShieldAlert, ShieldCheck } from "lucide-react";
 
 const TONE_MAP: Record<string, string> = {
   Submitted: "border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)]",
@@ -264,7 +264,7 @@ export function BusyButtonContent({
   if (!busy) return <>{idleLabel}</>;
   return (
     <span className="inline-flex items-center gap-2">
-      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+      <WeddingRingsSpinner size="sm" />
       <span>{busyLabel}</span>
     </span>
   );

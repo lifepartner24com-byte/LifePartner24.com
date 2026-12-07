@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { apiRequest } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
+import { WeddingRingsSpinner } from "./UiPrimitives";
 
 const ADMIN_NAV_GROUPS: ReadonlyArray<{
   group: string;
@@ -63,6 +64,8 @@ export function AdminShell({
   const router = useRouter();
   const { pushToast } = useAppShell();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [pendingNav, setPendingNav] = useState<{ href: string; from: string } | null>(null);
+  const pendingHref = pendingNav && pendingNav.from === pathname ? pendingNav.href : null;
 
   const handleLogout = async () => {
     try {
@@ -75,7 +78,11 @@ export function AdminShell({
   };
 
   const isActive = (href: string, exact: boolean) =>
-    exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+    pendingHref
+      ? pendingHref === href
+      : exact
+        ? pathname === href
+        : pathname === href || pathname.startsWith(`${href}/`);
 
   const activeLabel =
     ADMIN_NAV_GROUPS.flatMap((g) => g.items).find((item) => isActive(item.href, item.exact))
@@ -114,23 +121,32 @@ export function AdminShell({
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href, item.exact);
+                  const isPending = pendingHref === item.href;
                   return (
                     <li key={item.href}>
                       <Link
                         href={item.href}
-                        className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                        onClick={() => {
+                          if (item.href !== pathname) {
+                            setPendingNav({ href: item.href, from: pathname });
+                          }
+                        }}
+                        className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
                           active
                             ? "bg-white/12 text-white shadow-xs ring-1 ring-[#ded1a3]/35"
                             : "text-white/70 hover:bg-white/6 hover:text-white"
                         }`}
                       >
-                        <Icon
-                          className={`h-4 w-4 shrink-0 ${
-                            active ? "text-[#ded1a3]" : "text-white/50"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>{item.label}</span>
+                        <span className="flex items-center gap-3">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              active ? "text-[#ded1a3]" : "text-white/50"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{item.label}</span>
+                        </span>
+                        {isPending ? <WeddingRingsSpinner size="sm" /> : null}
                       </Link>
                     </li>
                   );
@@ -247,7 +263,19 @@ export function AdminShell({
           ) : null}
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">{children}</main>
+        <main className="relative mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
+          {pendingHref ? (
+            <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[#faf9f1]/55 backdrop-blur-[2px] lg:pl-64">
+              <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-6 py-4 shadow-[var(--shadow-elevated)]">
+                <WeddingRingsSpinner size="lg" />
+                <p className="text-xs font-medium tracking-wide text-[var(--ink-secondary)]">
+                  Opening page...
+                </p>
+              </div>
+            </div>
+          ) : null}
+          {children}
+        </main>
       </div>
     </div>
   );
