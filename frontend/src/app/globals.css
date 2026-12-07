@@ -403,6 +403,28 @@ main>section:nth-of-type(6) {
   animation: lp-fade-in 220ms var(--ease-calm) both;
 }
 
+@keyframes lp-ring-orbit {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(2.5px); }
+}
+
+@keyframes lp-ring-orbit-rev {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-2.5px); }
+}
+
+.lp-ring-left {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lp-ring-orbit 1.8s ease-in-out infinite;
+}
+
+.lp-ring-right {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lp-ring-orbit-rev 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   *,

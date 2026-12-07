@@ -52,12 +52,14 @@ export function MemberDashboardClient({
   fullName,
   email,
   accountPhoneLast4,
+  accountPhoneE164,
 }: {
   csrfToken: string;
   initialDashboard: MemberDashboardSummary;
   fullName: string;
   email: string | null;
   accountPhoneLast4: string;
+  accountPhoneE164?: string;
 }) {
   const router = useRouter();
   const { pushToast } = useAppShell();
@@ -143,7 +145,12 @@ export function MemberDashboardClient({
             </p>
             <h1 className="mt-1 !text-3xl !text-white">{fullName || "Member Dashboard"}</h1>
             <p className="mt-1 text-sm text-white/80">
-              {email ? `${email} · ` : ""}Mobile ending ••••{accountPhoneLast4}
+              {email ? `${email} · ` : ""}
+              {accountPhoneE164 && !accountPhoneE164.startsWith("pending-google-")
+                ? accountPhoneE164
+                : accountPhoneLast4 === "----"
+                  ? "Mobile not added yet"
+                  : `Mobile ending ••••${accountPhoneLast4}`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">

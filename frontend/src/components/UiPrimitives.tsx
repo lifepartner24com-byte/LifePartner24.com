@@ -112,6 +112,73 @@ export function PulsingStatusDot({ label }: { label: string }) {
   );
 }
 
+export function WeddingRingsSpinner({
+  size = "md",
+  label,
+}: {
+  size?: "sm" | "md" | "lg";
+  label?: string;
+}) {
+  const dims =
+    size === "sm" ? "h-4 w-5" : size === "lg" ? "h-12 w-16" : "h-7 w-9";
+  return (
+    <span className="inline-flex items-center gap-2.5" role="status" aria-live="polite">
+      <svg
+        viewBox="0 0 64 48"
+        fill="none"
+        className={`${dims} shrink-0`}
+        aria-hidden="true"
+      >
+        {/* Left Ring + Faceted Diamond */}
+        <g className="lp-ring-left">
+          <polygon
+            points="17,4 29,4 33,10 23,18 13,10"
+            fill="#7DD3FC"
+            stroke="#1E1D24"
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M13 10H33M17 4L20 10L23 18L26 10L29 4"
+            stroke="#1E1D24"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <circle cx="23" cy="30" r="12" stroke="#1E1D24" strokeWidth="5.5" />
+          <circle cx="23" cy="30" r="12" stroke="#F5C542" strokeWidth="3" />
+        </g>
+
+        {/* Right Gold Band (passes over at bottom intersection) */}
+        <g className="lp-ring-right">
+          <circle cx="41" cy="30" r="12" stroke="#1E1D24" strokeWidth="5.5" />
+          <circle cx="41" cy="30" r="12" stroke="#E58B2B" strokeWidth="3" />
+        </g>
+
+        {/* Top-intersection weave: Left Ring passes over Right Ring at top */}
+        <g className="lp-ring-left">
+          <path
+            d="M 23 18 A 12 12 0 0 1 34.4 26.2"
+            stroke="#1E1D24"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 23 18 A 12 12 0 0 1 34.4 26.2"
+            stroke="#F5C542"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+        </g>
+      </svg>
+      {label ? (
+        <span className="text-xs font-medium tracking-wide text-[var(--ink-secondary)]">
+          {label}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 export function BusyButtonContent({
   busy,
   idleLabel,

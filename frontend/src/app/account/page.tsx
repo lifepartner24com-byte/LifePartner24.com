@@ -10,7 +10,7 @@ export default async function MemberDashboardPage() {
   let payload: {
     csrfToken: string;
     dashboard: MemberDashboardSummary;
-    summary: { fullName: string; email: string | null; phoneLast4: string };
+    summary: { fullName: string; email: string | null; phoneLast4: string; phoneE164?: string };
   };
   try {
     payload = await fetchBackendSsr("/api/internal/ssr/account/overview");
@@ -32,6 +32,7 @@ export default async function MemberDashboardPage() {
         fullName={payload.summary.fullName}
         email={payload.summary.email}
         accountPhoneLast4={payload.summary.phoneLast4}
+        accountPhoneE164={payload.summary.phoneE164}
       />
     </MemberShell>
   );

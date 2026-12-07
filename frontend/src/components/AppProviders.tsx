@@ -49,7 +49,8 @@ function getThemeSnapshot(): ThemeMode {
 
 function TopRouteProgressBar() {
   const pathname = usePathname();
-  const [navigating, setNavigating] = useState(false);
+  const [navFromPath, setNavFromPath] = useState<string | null>(null);
+  const navigating = navFromPath !== null && navFromPath === pathname;
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -59,7 +60,7 @@ function TopRouteProgressBar() {
       if (!anchor) return;
       const href = anchor.getAttribute("href");
       if (!href || !href.startsWith("/") || href.startsWith("//") || href === pathname) return;
-      setNavigating(true);
+      setNavFromPath(pathname);
     };
     document.addEventListener("click", onDocClick, { capture: true });
     return () => document.removeEventListener("click", onDocClick, { capture: true });
@@ -67,18 +68,18 @@ function TopRouteProgressBar() {
 
   useEffect(() => {
     if (!navigating) return;
-    const timer = window.setTimeout(() => setNavigating(false), 350);
+    const timer = window.setTimeout(() => setNavFromPath(null), 10000);
     return () => window.clearTimeout(timer);
-  }, [pathname, navigating]);
+  }, [navigating]);
 
   if (!navigating) return null;
 
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-[var(--accent-gold-soft)]"
+      className="pointer-events-none fixed inset-x-0 top-0 z-50 h-1 overflow-hidden bg-[var(--accent-gold-soft)]"
     >
-      <div className="animate-route-bar h-full w-1/2 bg-[var(--accent-gold)]" />
+      <div className="animate-route-bar h-full w-1/2 bg-gradient-to-r from-[var(--accent-gold)] via-[var(--accent-pink)] to-[var(--accent-gold)]" />
     </div>
   );
 }

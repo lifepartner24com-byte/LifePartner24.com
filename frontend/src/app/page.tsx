@@ -94,7 +94,7 @@ export default async function HomePage() {
           priority
           unoptimized
           sizes="100vw"
-          className="object-cover object-[72%_20%] sm:object-[68%_center] lg:object-center"
+          className="object-cover object-[84%_20%] sm:object-[76%_center] lg:object-center"
         />
         <div
           aria-hidden="true"
