@@ -339,6 +339,7 @@
     opacity: 0;
     transform: translateY(10px);
   }
+
   to {
     opacity: 1;
     transform: none;
@@ -349,6 +350,7 @@
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
@@ -368,19 +370,36 @@ main p {
   animation: lp-text-reveal 750ms var(--ease-calm) 160ms both;
 }
 
-main > section,
+main>section,
 main .lp-card {
   animation: lp-text-reveal 650ms var(--ease-calm) both;
 }
 
-main > section:nth-of-type(1) { animation-delay: 0ms; }
-main > section:nth-of-type(2) { animation-delay: 90ms; }
-main > section:nth-of-type(3) { animation-delay: 180ms; }
-main > section:nth-of-type(4) { animation-delay: 270ms; }
-main > section:nth-of-type(5) { animation-delay: 360ms; }
-main > section:nth-of-type(6) { animation-delay: 450ms; }
+main>section:nth-of-type(1) {
+  animation-delay: 0ms;
+}
 
-[role="dialog"] > * {
+main>section:nth-of-type(2) {
+  animation-delay: 90ms;
+}
+
+main>section:nth-of-type(3) {
+  animation-delay: 180ms;
+}
+
+main>section:nth-of-type(4) {
+  animation-delay: 270ms;
+}
+
+main>section:nth-of-type(5) {
+  animation-delay: 360ms;
+}
+
+main>section:nth-of-type(6) {
+  animation-delay: 450ms;
+}
+
+[role="dialog"]>* {
   animation: lp-fade-in 220ms var(--ease-calm) both;
 }
 

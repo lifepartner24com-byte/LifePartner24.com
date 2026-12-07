@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,8 +20,8 @@ import { EmptyStateCard, StatusBadge } from "./UiPrimitives";
 
 const TIMELINE_MILESTONES = [
   { key: "Submitted", label: "Submitted" },
-  { key: "DeskCallPending", label: "Verification Call" },
-  { key: "ConsentVerified", label: "Consent Verified" },
+  { key: "DeskCallPending", label: "Verification" },
+  { key: "ConsentVerified", label: "Consent" },
   { key: "PaymentConfirmed", label: "Confirmed" },
   { key: "Stage2Open", label: "Biodata" },
   { key: "Active", label: "Active" },
@@ -120,24 +121,44 @@ export function MemberDashboardClient({
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-center">
-        <div>
-          <p className="lp-eyebrow">Welcome back</p>
-          <h1 className="mt-1 !text-3xl">{fullName || "Member Dashboard"}</h1>
-          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-            {email ? `${email} · ` : ""}Mobile ending ••••{accountPhoneLast4}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link href="/account/settings" className="lp-btn lp-btn-quiet lp-btn-sm">
-            <Settings className="h-4 w-4" aria-hidden="true" />
-            <span>Account Settings</span>
-          </Link>
-          <Link href="/account/profiles/new" className="lp-btn lp-btn-primary lp-btn-sm">
-            <span>{dashboard.profiles.length > 0 ? "My Profile" : "Create Profile"}</span>
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
+    <div className="relative z-10 space-y-6">
+      <header className="relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[#232229] p-6 text-white shadow-[var(--shadow-elevated)] sm:p-8">
+        <Image
+          src="/images/member-portal-banner.jpg"
+          alt="Warm Indian heritage courtyard"
+          fill
+          priority
+          quality={85}
+          sizes="(min-width: 1024px) 960px, 100vw"
+          className="object-cover object-center"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#19181f]/90 via-[#19181f]/75 to-[#19181f]/35"
+        />
+        <div className="relative z-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-[#ded1a3] uppercase">
+              Welcome back
+            </p>
+            <h1 className="mt-1 !text-3xl !text-white">{fullName || "Member Dashboard"}</h1>
+            <p className="mt-1 text-sm text-white/80">
+              {email ? `${email} · ` : ""}Mobile ending ••••{accountPhoneLast4}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/account/settings"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/20"
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+              <span>Account Settings</span>
+            </Link>
+            <Link href="/account/profiles/new" className="lp-btn lp-btn-primary lp-btn-sm">
+              <span>{dashboard.profiles.length > 0 ? "My Profile" : "Create Profile"}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -223,14 +244,14 @@ export function MemberDashboardClient({
                 {/* Connected Milestone Stepper */}
                 <ol
                   aria-label="Profile progress milestones"
-                  className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7"
+                  className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7 lg:gap-2"
                 >
                   {TIMELINE_MILESTONES.map((step, idx) => {
                     const completed = idx < currentIdx;
                     const current = idx === currentIdx;
                     const reached = idx <= currentIdx;
                     return (
-                      <li key={step.key} className="flex items-center gap-2 lg:flex-col lg:items-start lg:gap-1.5">
+                      <li key={step.key} className="flex min-w-0 items-center gap-2 lg:flex-col lg:items-start lg:gap-1.5">
                         <div className="flex items-center gap-2 lg:w-full">
                           <span
                             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition ${
@@ -317,6 +338,70 @@ export function MemberDashboardClient({
           })}
         </div>
       )}
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Link
+          href="/account/profiles/new"
+          className="lp-card group flex flex-col justify-between p-5 transition hover:border-[var(--accent-gold)]"
+        >
+          <div>
+            <p className="lp-eyebrow">Profile &amp; Biodata</p>
+            <h3 className="mt-1.5 font-display text-lg font-semibold text-[var(--ink-primary)]">
+              Update Details &amp; Photos
+            </h3>
+            <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+              Keep your education, family details, and photographs up to date.
+            </p>
+          </div>
+          <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-gold-text)] group-hover:underline">
+            <span>Open Profile</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        </Link>
+
+        <Link
+          href="/account/suggestions"
+          className="lp-card group flex flex-col justify-between p-5 transition hover:border-[var(--accent-gold)]"
+        >
+          <div>
+            <p className="lp-eyebrow">Matchmaking</p>
+            <h3 className="mt-1.5 font-display text-lg font-semibold text-[var(--ink-primary)]">
+              Find Matches
+            </h3>
+            <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+              Browse verified profiles, filter by preferences, and respond to interests.
+            </p>
+          </div>
+          <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-gold-text)] group-hover:underline">
+            <span>Browse Matches</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        </Link>
+
+        <Link
+          href="/account/notifications"
+          className="lp-card group flex flex-col justify-between p-5 transition hover:border-[var(--accent-gold)]"
+        >
+          <div>
+            <p className="lp-eyebrow">Updates</p>
+            <h3 className="mt-1.5 font-display text-lg font-semibold text-[var(--ink-primary)]">
+              Notifications{" "}
+              {dashboard.unreadNotificationsCount > 0 ? (
+                <span className="ml-1 inline-flex rounded-full bg-[var(--accent-pink)] px-2 py-0.5 text-[10px] font-semibold text-white align-middle">
+                  {dashboard.unreadNotificationsCount} new
+                </span>
+              ) : null}
+            </h3>
+            <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+              View admin updates, biodata requests, and incoming interest alerts.
+            </p>
+          </div>
+          <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-gold-text)] group-hover:underline">
+            <span>View Alerts</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+        </Link>
+      </div>
 
       <p className="text-xs text-[var(--ink-muted)]">{BRAND_CONTACT.selfDeclaredAgeNotice}</p>
 
