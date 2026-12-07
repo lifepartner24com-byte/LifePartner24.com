@@ -115,15 +115,13 @@ export function AdminLedgerClient({
 
   return (
     <div className="space-y-6">
-      <header className="lp-card p-6 sm:p-8">
+      <header className="border-b border-[var(--border-subtle)] pb-5">
         <div className="flex items-start gap-3">
-          <ShieldAlert className="mt-1 h-5 w-5 text-[#C6B16D]" aria-hidden="true" />
+          <ShieldAlert className="mt-1 h-5 w-5 shrink-0 text-[var(--accent-gold-text)]" aria-hidden="true" />
           <div>
             <p className="lp-eyebrow">Audit-Logged Accounting</p>
-            <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-              Off-Site Payment Ledger
-            </h1>
-            <p className="mt-1 text-sm text-[#69686A]">
+            <h1 className="mt-1 !text-3xl">Off-Site Payment Ledger</h1>
+            <p className="mt-1 text-sm text-[var(--ink-secondary)]">
               Record and verify membership receipts confirmed during verification calls. Never store
               raw UPI IDs or 9+ digit bank/card numbers in notes or references.
             </p>

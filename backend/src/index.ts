@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import { isTemporaryDeploymentMode } from "@/config/deployment";
 import { getEnv } from "@/config/env";
 import { closeDbConnection, getDbConnection } from "@/db/client";
@@ -7,6 +8,9 @@ import { createApp } from "./app";
 
 async function main() {
   const env = getEnv();
+  if (env.NODE_ENV !== "production") {
+    dns.setServers(["8.8.8.8", "1.1.1.1"]);
+  }
 
   if (!isTemporaryDeploymentMode()) {
     const conn = await getDbConnection();

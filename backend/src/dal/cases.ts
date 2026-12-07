@@ -57,7 +57,7 @@ async function getPhotoMinCount(db: Db): Promise<number> {
     { key: "photo_min_count" },
     { projection: { value: 1 } },
   );
-  return row ? Number(JSON.parse(row.value)) : 2;
+  return row ? Number(JSON.parse(row.value)) : 1;
 }
 
 export async function submitStage1Case(
@@ -617,7 +617,9 @@ export async function transitionCaseState(
         deletedAt: null,
       });
       if (uploadedCount < minPhotos) {
-        throw new ConflictError(`At least ${minPhotos} photos are required`);
+        throw new ConflictError(
+          `At least ${minPhotos} ${minPhotos === 1 ? "photo is" : "photos are"} required`,
+        );
       }
     }
 
@@ -639,7 +641,9 @@ export async function transitionCaseState(
         deletedAt: null,
       });
       if (approvedCount < minPhotos) {
-        throw new ConflictError(`At least ${minPhotos} approved photos are required for Active`);
+        throw new ConflictError(
+          `At least ${minPhotos} approved ${minPhotos === 1 ? "photo is" : "photos are"} required for Active`,
+        );
       }
 
       const unapprovedDoc = await txCols.documents.findOne(

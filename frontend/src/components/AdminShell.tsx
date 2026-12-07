@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
   Activity,
-  BarChart3,
   Calendar,
   FileCheck2,
   Handshake,
@@ -18,21 +17,37 @@ import {
   ShieldCheck,
   Users,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { apiRequest } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
 
-const ADMIN_NAV = [
-  { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/admin/users", label: "Users & Profiles", icon: Users, exact: false },
-  { href: "/admin/queue", label: "Case Queue", icon: Activity, exact: false },
-  { href: "/admin/review", label: "Moderation", icon: FileCheck2, exact: false },
-  { href: "/admin/enquiries", label: "Enquiries", icon: MessageSquare, exact: false },
-  { href: "/admin/introductions", label: "Introductions", icon: Handshake, exact: false },
-  { href: "/admin/meetings", label: "Meetings", icon: Calendar, exact: false },
-  { href: "/admin/ledger", label: "Ledger", icon: IndianRupee, exact: false },
-  { href: "/admin/reports", label: "Reports & Logs", icon: BarChart3, exact: false },
-  { href: "/admin/settings", label: "Settings", icon: Settings, exact: false },
+const ADMIN_NAV_GROUPS: ReadonlyArray<{
+  group: string;
+  items: ReadonlyArray<{ href: string; label: string; icon: LucideIcon; exact: boolean }>;
+}> = [
+  {
+    group: "Core",
+    items: [
+      { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
+      { href: "/admin/users", label: "Users & Profiles", icon: Users, exact: false },
+      { href: "/admin/queue", label: "Case Queue", icon: Activity, exact: false },
+    ],
+  },
+  {
+    group: "Operations",
+    items: [
+      { href: "/admin/review", label: "Moderation", icon: FileCheck2, exact: false },
+      { href: "/admin/enquiries", label: "Enquiries", icon: MessageSquare, exact: false },
+      { href: "/admin/introductions", label: "Introductions", icon: Handshake, exact: false },
+      { href: "/admin/meetings", label: "Meetings", icon: Calendar, exact: false },
+      { href: "/admin/ledger", label: "Ledger", icon: IndianRupee, exact: false },
+    ],
+  },
+  {
+    group: "System",
+    items: [{ href: "/admin/settings", label: "Settings", icon: Settings, exact: false }],
+  },
 ] as const;
 
 export function AdminShell({
@@ -61,140 +76,181 @@ export function AdminShell({
     }
   };
 
+  const isActive = (href: string, exact: boolean) =>
+    exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+
+  const activeLabel =
+    ADMIN_NAV_GROUPS.flatMap((g) => g.items).find((item) => isActive(item.href, item.exact))
+      ?.label ?? "Admin Console";
+
   return (
-    <div className="min-h-screen bg-[#F7F6ED] text-[#303039]">
-      <header className="sticky top-0 z-30 border-b border-[#E6E1D3] bg-[#F7F6ED]/95 backdrop-blur">
-        <div className="lp-container flex h-16 items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Link href="/admin" className="flex items-center gap-2.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/brand/logo.jpg"
-                alt="Lifepartner24"
-                className="h-9 w-auto rounded-md bg-white object-contain"
-              />
-              <div className="leading-tight">
-                <span className="block font-display text-lg font-semibold text-[#303039]">
-                  Lifepartner24
-                </span>
-                <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[#8E7735]">
-                  Admin Console
-                </span>
-              </div>
-            </Link>
-
-            <span className="hidden items-center gap-1.5 rounded-full border border-[#DED1A3] bg-[#F1EFE4] px-3 py-1 text-xs font-medium text-[#303039] sm:inline-flex">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#C6B16D]" aria-hidden="true" />
-              <span>{adminName}</span>
-            </span>
-          </div>
-
-          <div className="hidden items-center gap-3 md:flex">
-            <span className="text-xs text-[#69686A]">{adminEmail}</span>
-            <Link href="/" className="lp-btn-quiet px-3.5 py-1.5 text-xs">
-              View Public Site
-            </Link>
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="lp-btn-quiet inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs"
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Logout</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setDrawerOpen((v) => !v)}
-            aria-label={drawerOpen ? "Close admin navigation" : "Open admin navigation"}
-            aria-expanded={drawerOpen}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#E6E1D3] bg-[#FAF9F1] text-[#303039] md:hidden"
-          >
-            {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)] lg:flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[#2e2c36] lg:bg-[#1e1d24] lg:text-white">
+        <div className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
+          <Link href="/admin" className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/logo.jpg"
+              alt="Lifepartner24"
+              className="h-8 w-8 rounded-lg bg-white object-contain p-0.5"
+            />
+            <div className="leading-tight">
+              <span className="block font-display text-base font-semibold text-white">
+                Lifepartner24
+              </span>
+              <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#ded1a3] uppercase">
+                Admin Console
+              </span>
+            </div>
+          </Link>
         </div>
 
-        <nav
-          aria-label="Admin navigation"
-          className="hidden border-t border-[#E6E1D3] bg-[#FAF9F1] md:block"
-        >
-          <div className="lp-container flex items-center gap-1 overflow-x-auto py-2">
-            {ADMIN_NAV.map((item) => {
-              const Icon = item.icon;
-              const active = item.exact
-                ? pathname === item.href
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
-                      : "border-transparent text-[#69686A] hover:bg-[#F1EFE4]/70 hover:text-[#303039]"
-                  }`}
-                >
-                  <Icon
-                    className={`h-3.5 w-3.5 ${active ? "text-[#8E7735]" : "text-[#69686A]"}`}
-                    aria-hidden="true"
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
+        <nav aria-label="Admin navigation" className="flex-1 space-y-5 overflow-y-auto px-3.5 py-5">
+          {ADMIN_NAV_GROUPS.map((section) => (
+            <div key={section.group}>
+              <p className="px-3 text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">
+                {section.group}
+              </p>
+              <ul className="mt-2 space-y-1">
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = isActive(item.href, item.exact);
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                          active
+                            ? "bg-white/12 text-white shadow-xs ring-1 ring-[#ded1a3]/35"
+                            : "text-white/70 hover:bg-white/6 hover:text-white"
+                        }`}
+                      >
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            active ? "text-[#ded1a3]" : "text-white/50"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>{item.label}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
 
-        {drawerOpen ? (
-          <nav
-            aria-label="Mobile admin navigation"
-            className="border-t border-[#E6E1D3] bg-[#FAF9F1] px-4 py-3 md:hidden"
-          >
-            <div className="grid grid-cols-2 gap-2">
-              {ADMIN_NAV.map((item) => {
-                const Icon = item.icon;
-                const active = item.exact
-                  ? pathname === item.href
-                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setDrawerOpen(false)}
-                    className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
-                      active
-                        ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
-                        : "border-[#E6E1D3] bg-[#FFFFFF] text-[#69686A]"
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5 text-[#C6B16D]" aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
+        <div className="border-t border-white/10 p-4">
+          <div className="flex items-center gap-2.5 rounded-xl bg-white/5 px-3 py-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#ded1a3]/15 text-[#ded1a3]">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-white">{adminName}</p>
+              <p className="truncate text-[11px] text-white/55">{adminEmail}</p>
             </div>
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#E6E1D3] pt-3">
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Column */}
+      <div className="flex min-h-screen flex-1 flex-col lg:pl-64">
+        <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 backdrop-blur">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen((v) => !v)}
+                aria-label={drawerOpen ? "Close admin navigation" : "Open admin navigation"}
+                aria-expanded={drawerOpen}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] lg:hidden"
+              >
+                {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
+              <div>
+                <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--accent-gold-text)] uppercase lg:hidden">
+                  Admin Console
+                </p>
+                <p className="font-display text-lg font-semibold text-[var(--ink-primary)]">
+                  {activeLabel}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
               <Link
                 href="/"
-                onClick={() => setDrawerOpen(false)}
-                className="lp-btn-quiet px-3 py-1.5 text-xs"
+                className="lp-btn lp-btn-quiet lp-btn-sm hidden sm:inline-flex"
               >
-                Public Site
+                View Public Site
               </Link>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="lp-btn-quiet px-3 py-1.5 text-xs"
+                className="lp-btn lp-btn-quiet lp-btn-sm inline-flex items-center gap-1.5"
               >
-                Logout
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Logout</span>
               </button>
             </div>
-          </nav>
-        ) : null}
-      </header>
+          </div>
 
-      <main className="lp-container py-8">{children}</main>
+          {drawerOpen ? (
+            <nav
+              aria-label="Mobile admin navigation"
+              className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-4 lg:hidden"
+            >
+              <div className="space-y-4">
+                {ADMIN_NAV_GROUPS.map((section) => (
+                  <div key={section.group}>
+                    <p className="mb-1.5 text-[10px] font-semibold tracking-[0.18em] text-[var(--ink-muted)] uppercase">
+                      {section.group}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {section.items.map((item) => {
+                        const Icon = item.icon;
+                        const active = isActive(item.href, item.exact);
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setDrawerOpen(false)}
+                            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                              active
+                                ? "border-[var(--accent-gold)] bg-[var(--accent-gold-soft)] text-[var(--ink-primary)]"
+                                : "border-[var(--border-subtle)] bg-white text-[var(--ink-secondary)]"
+                            }`}
+                          >
+                            <Icon
+                              className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold-text)]"
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                <span className="truncate text-xs text-[var(--ink-muted)]">{adminEmail}</span>
+                <Link
+                  href="/"
+                  onClick={() => setDrawerOpen(false)}
+                  className="lp-btn lp-btn-quiet lp-btn-sm shrink-0"
+                >
+                  Public Site
+                </Link>
+              </div>
+            </nav>
+          ) : null}
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">{children}</main>
+      </div>
     </div>
   );
 }

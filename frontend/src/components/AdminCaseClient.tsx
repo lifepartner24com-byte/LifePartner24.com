@@ -204,16 +204,17 @@ export function AdminCaseClient({
 
   return (
     <div className="space-y-6">
-      <div className="lp-card flex flex-wrap items-start justify-between gap-4 p-6 sm:p-8">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-3xl font-semibold text-[#303039]">
-              {ws.profileSummary.subjectName}
-            </h1>
+            <h1 className="!text-3xl">{ws.profileSummary.subjectName}</h1>
             <StatusBadge label={ws.caseInfo.state} />
           </div>
-          <p className="mt-1 text-xs text-[#69686A]">
-            Ref: <span className="font-mono font-semibold text-[#303039]">{ws.caseInfo.refCode}</span>{" "}
+          <p className="mt-1 text-xs text-[var(--ink-muted)]">
+            Ref:{" "}
+            <span className="font-mono font-semibold text-[var(--ink-primary)]">
+              {ws.caseInfo.refCode}
+            </span>{" "}
             · {ws.profileSummary.relationship} · {ws.profileSummary.gender} ·{" "}
             {ws.profileSummary.maritalStatus} · Phone ending ···{ws.profileSummary.phoneLast4}
           </p>
@@ -225,9 +226,9 @@ export function AdminCaseClient({
               type="button"
               disabled={busy === "phone"}
               onClick={() => void revealPhone()}
-              className="lp-btn-quiet border-[#DED1A3] bg-[#F1EFE4] px-3.5 py-2 text-xs"
+              className="lp-btn lp-btn-quiet lp-btn-sm"
             >
-              <Phone className="h-3.5 w-3.5 text-[#8E7735]" aria-hidden="true" />
+              <Phone className="h-3.5 w-3.5 text-[var(--accent-gold-text)]" aria-hidden="true" />
               <span>{revealedPhone ?? "Reveal Phone (Audited)"}</span>
             </button>
           ) : null}
@@ -237,7 +238,7 @@ export function AdminCaseClient({
               type="button"
               disabled={busy === "full_profile"}
               onClick={() => void loadFullProfile()}
-              className="lp-btn-quiet px-3.5 py-2 text-xs"
+              className="lp-btn lp-btn-quiet lp-btn-sm"
             >
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               <span>View Full Biodata</span>
@@ -247,13 +248,13 @@ export function AdminCaseClient({
           {["Active", "MatchSuggested", "MemberInterested"].includes(ws.caseInfo.state) ? (
             <Link
               href={`/admin/matching/${encodeURIComponent(ws.caseInfo.id)}`}
-              className="lp-btn-primary px-4 py-2 text-xs"
+              className="lp-btn lp-btn-primary lp-btn-sm"
             >
               Run Matching
             </Link>
           ) : null}
         </div>
-      </div>
+      </header>
 
       {fullProfile ? (
         <section className="lp-card space-y-3 border-[#C6B16D] p-5">

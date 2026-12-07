@@ -81,12 +81,10 @@ export function AdminReviewClient({
 
   return (
     <div className="space-y-6">
-      <header className="lp-card p-6 sm:p-8">
+      <header className="border-b border-[var(--border-subtle)] pb-5">
         <p className="lp-eyebrow">Content &amp; Safety</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-          Moderation &amp; Risk Flags
-        </h1>
-        <p className="mt-1 text-sm text-[#69686A]">
+        <h1 className="mt-1 !text-3xl">Moderation &amp; Risk Flags</h1>
+        <p className="mt-1 text-sm text-[var(--ink-secondary)]">
           Approve or reject Stage 2 photos and PDF biodata documents, and resolve duplicate or risk
           alerts.
         </p>
@@ -100,30 +98,34 @@ export function AdminReviewClient({
       ) : null}
 
       {data.pendingPhotos.length > 0 ? (
-        <section className="lp-card space-y-4 p-6">
-          <h2 className="font-display text-2xl font-semibold text-[#303039]">Pending Photos</h2>
+        <section className="lp-card space-y-4 p-5 sm:p-6">
+          <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
+            Pending Photos
+          </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {data.pendingPhotos.map((p) => (
               <div
                 key={p.id}
-                className="rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-3 text-xs"
+                className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-white p-3.5 text-xs"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={p.previewUrl}
-                  alt={`Pending photo for ${p.subjectName}`}
-                  className="h-44 w-full rounded-lg object-cover"
-                />
-                <p className="mt-2 font-semibold text-[#303039]">{p.subjectName}</p>
-                <p className="text-[#69686A]">
-                  {p.width}×{p.height} · {formatIstDateTime(p.createdAt)}
-                </p>
+                <div>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={p.previewUrl}
+                    alt={`Pending photo for ${p.subjectName}`}
+                    className="h-44 w-full rounded-lg object-cover"
+                  />
+                  <p className="mt-2.5 font-semibold text-[var(--ink-primary)]">{p.subjectName}</p>
+                  <p className="mt-0.5 text-[var(--ink-muted)]">
+                    {p.width}×{p.height} · {formatIstDateTime(p.createdAt)}
+                  </p>
+                </div>
                 <div className="mt-3 flex gap-2">
                   <button
                     type="button"
                     disabled={busyId === p.id}
                     onClick={() => void moderate("photo", p.id, "approved")}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-[#2E7D4F] px-3 py-1.5 font-medium text-white disabled:opacity-50"
+                    className="lp-btn lp-btn-sm flex-1 !min-h-[34px] rounded-lg bg-[#2e7d4f] text-white hover:bg-[#256640] disabled:opacity-50"
                   >
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Approve</span>
@@ -132,7 +134,7 @@ export function AdminReviewClient({
                     type="button"
                     disabled={busyId === p.id}
                     onClick={() => void moderate("photo", p.id, "rejected")}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-[#B43C3C] px-3 py-1.5 font-medium text-white disabled:opacity-50"
+                    className="lp-btn lp-btn-sm flex-1 !min-h-[34px] rounded-lg bg-[#b43c3c] text-white hover:bg-[#993030] disabled:opacity-50"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Reject</span>
@@ -145,34 +147,36 @@ export function AdminReviewClient({
       ) : null}
 
       {data.pendingDocuments.length > 0 ? (
-        <section className="lp-card space-y-4 p-6">
-          <h2 className="font-display text-2xl font-semibold text-[#303039]">
+        <section className="lp-card space-y-4 p-5 sm:p-6">
+          <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
             Pending PDF Documents
           </h2>
           <div className="grid gap-4 sm:grid-cols-2">
             {data.pendingDocuments.map((d) => (
               <div
                 key={d.id}
-                className="rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-4 text-xs"
+                className="flex flex-col justify-between rounded-xl border border-[var(--border-subtle)] bg-white p-4 text-xs"
               >
-                <p className="font-semibold text-[#303039]">
-                  {d.subjectName} · {d.kind} ({d.pageCount} page(s))
-                </p>
-                <p className="text-[#69686A]">AV status: {d.avStatus}</p>
-                <a
-                  href={d.page1Url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 inline-block font-semibold text-[#ED3982] underline"
-                >
-                  Open sanitized page 1 preview
-                </a>
+                <div>
+                  <p className="font-semibold text-[var(--ink-primary)]">
+                    {d.subjectName} · {d.kind} ({d.pageCount} page(s))
+                  </p>
+                  <p className="mt-0.5 text-[var(--ink-muted)]">AV status: {d.avStatus}</p>
+                  <a
+                    href={d.page1Url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 inline-block font-semibold text-[var(--accent-pink)] underline underline-offset-2"
+                  >
+                    Open sanitized page 1 preview
+                  </a>
+                </div>
                 <div className="mt-3 flex gap-2">
                   <button
                     type="button"
                     disabled={busyId === d.id}
                     onClick={() => void moderate("document", d.id, "approved")}
-                    className="rounded-full bg-[#2E7D4F] px-4 py-1.5 font-medium text-white"
+                    className="lp-btn lp-btn-sm flex-1 !min-h-[34px] rounded-lg bg-[#2e7d4f] text-white hover:bg-[#256640]"
                   >
                     Approve PDF
                   </button>
@@ -180,7 +184,7 @@ export function AdminReviewClient({
                     type="button"
                     disabled={busyId === d.id}
                     onClick={() => void moderate("document", d.id, "rejected")}
-                    className="rounded-full bg-[#B43C3C] px-4 py-1.5 font-medium text-white"
+                    className="lp-btn lp-btn-sm flex-1 !min-h-[34px] rounded-lg bg-[#b43c3c] text-white hover:bg-[#993030]"
                   >
                     Reject PDF
                   </button>
@@ -193,17 +197,19 @@ export function AdminReviewClient({
 
       {data.openDuplicates.length > 0 || data.openRisks.length > 0 ? (
         <section className="grid gap-6 lg:grid-cols-2">
-          <div className="lp-card p-6">
-            <h2 className="font-display text-xl font-semibold text-[#303039]">Duplicate Flags</h2>
+          <div className="lp-card p-5 sm:p-6">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
+              Duplicate Flags
+            </h2>
             <ul className="mt-3 space-y-2.5 text-xs">
               {data.openDuplicates.map((f) => (
                 <li
                   key={f.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-3"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-white p-3.5"
                 >
                   <div>
-                    <p className="font-semibold text-[#303039]">{f.kind} duplicate</p>
-                    <p className="text-[#69686A]">
+                    <p className="font-semibold text-[var(--ink-primary)]">{f.kind} duplicate</p>
+                    <p className="mt-0.5 font-mono text-[var(--ink-muted)]">
                       {f.profileId.slice(0, 8)} ↔ {f.otherProfileId.slice(0, 8)}
                     </p>
                   </div>
@@ -212,7 +218,7 @@ export function AdminReviewClient({
                       type="button"
                       disabled={busyId === f.id}
                       onClick={() => void resolveFlag("duplicate", f.id, "dismissed")}
-                      className="lp-btn-quiet px-3 py-1 text-xs"
+                      className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[32px] !px-3 !text-xs"
                     >
                       Dismiss
                     </button>
@@ -220,7 +226,7 @@ export function AdminReviewClient({
                       type="button"
                       disabled={busyId === f.id}
                       onClick={() => void resolveFlag("duplicate", f.id, "confirmed")}
-                      className="rounded-full bg-[#B43C3C] px-3 py-1 text-xs font-medium text-white"
+                      className="lp-btn lp-btn-sm !min-h-[32px] rounded-lg bg-[#b43c3c] !px-3 !text-xs text-white hover:bg-[#993030]"
                     >
                       Confirm
                     </button>
@@ -230,23 +236,25 @@ export function AdminReviewClient({
             </ul>
           </div>
 
-          <div className="lp-card p-6">
-            <h2 className="font-display text-xl font-semibold text-[#303039]">Risk Flags</h2>
+          <div className="lp-card p-5 sm:p-6">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
+              Risk Flags
+            </h2>
             <ul className="mt-3 space-y-2.5 text-xs">
               {data.openRisks.map((r) => (
                 <li
                   key={r.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-3"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-white p-3.5"
                 >
                   <div>
                     <StatusBadge label={r.kind} />
-                    <p className="mt-1 text-[#69686A]">{r.detail}</p>
+                    <p className="mt-1 text-[var(--ink-secondary)]">{r.detail}</p>
                   </div>
                   <button
                     type="button"
                     disabled={busyId === r.id}
                     onClick={() => void resolveFlag("risk", r.id, "resolved")}
-                    className="lp-btn-primary px-3.5 py-1 text-xs"
+                    className="lp-btn lp-btn-primary lp-btn-sm !min-h-[32px] !px-3 !text-xs"
                   >
                     Resolve
                   </button>

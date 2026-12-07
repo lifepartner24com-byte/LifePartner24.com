@@ -26,7 +26,7 @@ const DEFAULT_SETTINGS: Array<{ key: string; value: string }> = [
   },
   { key: "sla.first_call_hours", value: JSON.stringify(4) },
   { key: "intro_parallel_cap", value: JSON.stringify(1) },
-  { key: "photo_min_count", value: JSON.stringify(2) },
+  { key: "photo_min_count", value: JSON.stringify(1) },
   { key: "photo_max_count", value: JSON.stringify(6) },
 ];
 
@@ -212,6 +212,24 @@ export async function runMigrations(conn: MongoConnection): Promise<{ applied: s
       appliedAt: now,
     });
     applied.push(migrationId);
+  }
+
+  const minPhotoMigId = "0002_photo_min_count_1";
+  if (!(await cols.migrations.findOne({ id: minPhotoMigId }))) {
+    await cols.settings.updateOne(
+      { key: "photo_min_count" },
+      {
+        $set: { value: JSON.stringify(1), updatedAt: now },
+        $setOnInsert: { _id: "photo_min_count", key: "photo_min_count", updatedBy: null },
+      },
+      { upsert: true },
+    );
+    await cols.migrations.insertOne({
+      _id: minPhotoMigId,
+      id: minPhotoMigId,
+      appliedAt: now,
+    });
+    applied.push(minPhotoMigId);
   }
 
   await ensureCommunityLookups(db, now);

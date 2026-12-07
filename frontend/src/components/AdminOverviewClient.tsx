@@ -6,30 +6,14 @@ import {
   ArrowRight,
   CheckCircle2,
   FileCheck2,
-  IndianRupee,
   MessageSquare,
-  ShieldAlert,
   UserCheck,
   Users,
 } from "lucide-react";
 import type { AdminDashboardMetrics } from "@/lib/contracts";
 
 export function AdminOverviewClient({ metrics }: { metrics: AdminDashboardMetrics }) {
-  const cards = [
-    {
-      label: "Total Registered Users",
-      value: metrics.totalUsers,
-      sub: `${metrics.activeUsers} active accounts`,
-      icon: Users,
-      href: "/admin/users",
-    },
-    {
-      label: "New Registrations (7d)",
-      value: metrics.newRegistrations7d,
-      sub: "Recent account sign-ups",
-      icon: UserCheck,
-      href: "/admin/users",
-    },
+  const actionCards = [
     {
       label: "Pending Approvals",
       value: metrics.pendingProfileApprovals,
@@ -39,15 +23,15 @@ export function AdminOverviewClient({ metrics }: { metrics: AdminDashboardMetric
       highlight: metrics.pendingProfileApprovals > 0,
     },
     {
-      label: "Photo Moderation Queue",
+      label: "Photo Moderation",
       value: metrics.pendingPhotoModeration,
-      sub: "Pending photos to approve/reject",
+      sub: "Pending photos to review",
       icon: FileCheck2,
       href: "/admin/review",
       highlight: metrics.pendingPhotoModeration > 0,
     },
     {
-      label: "Open Event Enquiries",
+      label: "Event Enquiries",
       value: metrics.openEventEnquiries,
       sub: "Awaiting follow-up",
       icon: MessageSquare,
@@ -55,123 +39,113 @@ export function AdminOverviewClient({ metrics }: { metrics: AdminDashboardMetric
       highlight: metrics.openEventEnquiries > 0,
     },
     {
-      label: "Open Contact Messages",
+      label: "Contact Messages",
       value: metrics.openContactMessages,
       sub: "Support & general enquiries",
       icon: MessageSquare,
       href: "/admin/enquiries",
       highlight: metrics.openContactMessages > 0,
     },
-    {
-      label: "Total Matrimonial Profiles",
-      value: metrics.totalProfiles,
-      sub: "Active + pending + archived",
-      icon: CheckCircle2,
-      href: "/admin/queue",
-    },
-    {
-      label: "Privacy Requests",
-      value: metrics.pendingPrivacyRequests,
-      sub: "DPDP export & deletion requests",
-      icon: ShieldAlert,
-      href: "/admin/reports",
-      highlight: metrics.pendingPrivacyRequests > 0,
-    },
   ];
 
-  const shortcuts = [
+  const summaryCards = [
     {
-      title: "Review Users & Profiles",
-      desc: "Search members, approve or reject profiles, edit permitted fields, or suspend accounts.",
-      href: "/admin/users",
+      label: "Registered Users",
+      value: metrics.totalUsers,
+      sub: `${metrics.activeUsers} active accounts`,
       icon: Users,
+      href: "/admin/users",
     },
     {
-      title: "Verification Case Queue",
-      desc: "Log verification calls, collect Stage 1 declarations, and advance workflow states.",
+      label: "New Sign-Ups (7d)",
+      value: metrics.newRegistrations7d,
+      sub: "Recent account registrations",
+      icon: UserCheck,
+      href: "/admin/users",
+    },
+    {
+      label: "Matrimonial Profiles",
+      value: metrics.totalProfiles,
+      sub: "Active, pending & archived",
+      icon: CheckCircle2,
       href: "/admin/queue",
-      icon: Activity,
-    },
-    {
-      title: "Off-Site Payment Ledger",
-      desc: "Record, verify, and audit UPI UTR, bank transfers, and cash membership receipts.",
-      href: "/admin/ledger",
-      icon: IndianRupee,
-    },
-    {
-      title: "Reports, Privacy & Audit Logs",
-      desc: "Inspect hash-chained activity logs, handle privacy exports, and run retention purges.",
-      href: "/admin/reports",
-      icon: ShieldAlert,
     },
   ];
 
   return (
-    <div className="space-y-8">
-      <header className="lp-card flex flex-wrap items-center justify-between gap-4 p-6 sm:p-8">
+    <div className="space-y-6">
+      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-center">
         <div>
-          <p className="lp-eyebrow">Administrator Overview</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-            Lifepartner24 Operations Console
-          </h1>
-          <p className="mt-1 text-sm text-[#69686A]">
-            Single-administrator portal for member approvals, verification calls, moderation,
-            off-site fee ledger, and site configuration.
-          </p>
+          <p className="lp-eyebrow">Operations Console</p>
+          <h1 className="mt-1 !text-3xl">Dashboard Overview</h1>
         </div>
-        <div className="flex flex-wrap gap-2.5">
-          <Link href="/admin/users?approval=pending" className="lp-btn-primary px-5 py-2.5 text-sm">
-            <span>Review Pending Profiles</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link href="/admin/users?approval=pending" className="lp-btn lp-btn-primary lp-btn-sm">
+            <span>Review Pending</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
-          <Link href="/admin/queue" className="lp-btn-quiet px-4 py-2.5 text-sm">
-            Open Case Queue
+          <Link href="/admin/queue" className="lp-btn lp-btn-quiet lp-btn-sm">
+            Case Queue
           </Link>
         </div>
       </header>
 
-      <section aria-label="Platform metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((card) => {
+      <section aria-label="Action required" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {actionCards.map((card) => {
           const Icon = card.icon;
           return (
             <Link
               key={card.label}
               href={card.href}
-              className={`lp-card block p-5 transition hover:border-[#C6B16D] ${
-                card.highlight ? "border-[#C6B16D]" : ""
+              className={`lp-card flex flex-col justify-between p-5 transition hover:border-[var(--accent-gold)] ${
+                card.highlight ? "border-[var(--accent-gold)] bg-white" : ""
               }`}
             >
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-xs font-medium uppercase tracking-wider text-[#69686A]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold tracking-wider text-[var(--ink-secondary)] uppercase">
                   {card.label}
                 </p>
-                <Icon className="h-4 w-4 shrink-0 text-[#C6B16D]" aria-hidden="true" />
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                    card.highlight
+                      ? "bg-[var(--accent-pink)]/10 text-[var(--accent-pink)]"
+                      : "bg-[var(--bg-surface-subtle)] text-[var(--accent-gold-text)]"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
               </div>
-              <p className="mt-2 font-display text-3xl font-semibold text-[#303039]">
+              <p className="mt-3 font-display text-3xl font-semibold text-[var(--ink-primary)] tabular-nums">
                 {card.value}
               </p>
-              <p className="mt-1 text-xs text-[#69686A]">{card.sub}</p>
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">{card.sub}</p>
             </Link>
           );
         })}
       </section>
 
-      <section className="grid gap-4 md:grid-cols-2">
-        {shortcuts.map((item) => {
-          const Icon = item.icon;
+      <section
+        aria-label="Platform totals"
+        className="lp-card grid divide-y divide-[var(--border-subtle)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+      >
+        {summaryCards.map((card) => {
+          const Icon = card.icon;
           return (
             <Link
-              key={item.title}
-              href={item.href}
-              className="lp-card flex items-start justify-between gap-4 p-6 transition hover:border-[#C6B16D]"
+              key={card.label}
+              href={card.href}
+              className="flex items-center justify-between gap-3 p-4 transition hover:bg-[var(--bg-surface-subtle)]/50"
             >
-              <div>
-                <h2 className="font-display text-xl font-semibold text-[#303039]">{item.title}</h2>
-                <p className="mt-1 text-sm text-[#69686A]">{item.desc}</p>
+              <div className="min-w-0">
+                <p className="truncate text-[11px] font-semibold tracking-wider text-[var(--ink-muted)] uppercase">
+                  {card.label}
+                </p>
+                <p className="mt-1 font-display text-2xl font-semibold text-[var(--ink-primary)] tabular-nums">
+                  {card.value}
+                </p>
+                <p className="truncate text-[11px] text-[var(--ink-muted)]">{card.sub}</p>
               </div>
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#DED1A3] bg-[#F1EFE4] text-[#8E7735]">
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              </span>
+              <Icon className="h-4 w-4 shrink-0 text-[var(--accent-gold-text)]" aria-hidden="true" />
             </Link>
           );
         })}

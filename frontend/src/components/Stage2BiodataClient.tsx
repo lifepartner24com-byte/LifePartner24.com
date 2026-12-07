@@ -2,28 +2,13 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, ShieldCheck, Upload } from "lucide-react";
-import type {
-  MemberProfileDetail,
-  PublicLookupItem,
-  VisibilityGroup,
-  VisibilityLevel,
-} from "@/lib/contracts";
+import { Lock, Upload, X } from "lucide-react";
+import type { MemberProfileDetail, PublicLookupItem } from "@/lib/contracts";
 import { apiRequest } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
 import { BusyButtonContent, StatusBadge } from "./UiPrimitives";
 
 type ProfileDetail = MemberProfileDetail;
-
-const VISIBILITY_LABELS: Array<{ key: VisibilityGroup; label: string }> = [
-  { key: "religion", label: "Religion" },
-  { key: "caste", label: "Caste / Denomination" },
-  { key: "horoscope", label: "Horoscope & Birth Details" },
-  { key: "income", label: "Annual Income" },
-  { key: "family", label: "Family Details" },
-  { key: "photos", label: "Photographs" },
-  { key: "contact", label: "Contact Details" },
-];
 
 export function Stage2BiodataClient({
   csrfToken,
@@ -36,6 +21,7 @@ export function Stage2BiodataClient({
 }) {
   const router = useRouter();
   const { pushToast } = useAppShell();
+  const [activeTab, setActiveTab] = useState<"details" | "preferences" | "media">("details");
   const [heightCm, setHeightCm] = useState(detail.profile.heightCm?.toString() ?? "165");
   const [diet, setDiet] = useState(detail.profile.diet ?? "veg");
   const [smoke, setSmoke] = useState(detail.profile.smoke ?? "no");
@@ -86,33 +72,28 @@ export function Stage2BiodataClient({
     (d) => d.parentId === prefReligionId,
   );
 
-  const [visibility, setVisibility] = useState<Record<VisibilityGroup, VisibilityLevel>>(
-    detail.visibility,
-  );
-  const [showcasePublic, setShowcasePublic] = useState(Boolean(detail.profile.showcasePublic));
-  const [consents, setConsents] = useState<Record<string, boolean>>({
-    cat_religion: Boolean(detail.consents.cat_religion),
-    cat_caste: Boolean(detail.consents.cat_caste),
-    cat_horoscope: Boolean(detail.consents.cat_horoscope),
-    cat_income: Boolean(detail.consents.cat_income),
-    cat_family: Boolean(detail.consents.cat_family),
-    cat_photos: Boolean(detail.consents.cat_photos),
-  });
-
-  const [photoRights, setPhotoRights] = useState(false);
   const [uploadState, setUploadState] = useState<{ label: string; pct: number } | null>(null);
   const activeXhrRef = useRef<XMLHttpRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deletedPhotoIds, setDeletedPhotoIds] = useState<Set<string>>(() => new Set());
+  const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
+
+  const visiblePhotos = detail.photos.filter((ph) => !deletedPhotoIds.has(ph.id));
 
   const saveBiodata = async (e: FormEvent, submitForReview: boolean) => {
     e.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      const grantCategoryConsents = (
-        ["cat_religion", "cat_caste", "cat_horoscope", "cat_income", "cat_family", "cat_photos"] as const
-      ).filter((k) => consents[k]);
+      const grantCategoryConsents = [
+        "cat_religion",
+        "cat_caste",
+        "cat_horoscope",
+        "cat_income",
+        "cat_family",
+        "cat_photos",
+      ] as const;
 
       const res = await apiRequest<{
         stagedForReview: boolean;
@@ -153,8 +134,8 @@ export function Stage2BiodataClient({
             denominationIds: prefDenominationId ? [prefDenominationId] : [],
             otherExpectations: otherExpectations || null,
           },
-          visibility,
-          showcasePublic,
+          visibility: detail.visibility,
+          showcasePublic: false,
           grantCategoryConsents,
           submitForReview,
           expectedCaseVersion: detail.caseInfo?.version,
@@ -178,10 +159,6 @@ export function Stage2BiodataClient({
 
   const handleFileUpload = (kind: "photo" | "document", file: File | null) => {
     if (!file) return;
-    if (!photoRights) {
-      setError("Please confirm the upload rights declaration checkbox before uploading files.");
-      return;
-    }
     setError(null);
     setUploadState({ label: `Uploading ${file.name}`, pct: 0 });
 
@@ -238,31 +215,79 @@ export function Stage2BiodataClient({
     xhr.send(fd);
   };
 
+  const deletePhoto = async (photoId: string) => {
+    setDeletingPhotoId(photoId);
+    setError(null);
+    try {
+      await apiRequest(`/api/account/profiles/${detail.profile.id}/photos/${photoId}`, {
+        method: "DELETE",
+        csrfToken,
+      });
+      setDeletedPhotoIds((prev) => new Set(prev).add(photoId));
+      pushToast("Photo removed from your profile.", "info");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove photo.");
+    } finally {
+      setDeletingPhotoId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
+      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--accent-gold-text)]">
-            Stage 2 Biodata & Privacy Controls
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-semibold">
-            {detail.profile.subjectName}
-          </h1>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            Ref: <span className="font-mono font-semibold">{detail.caseInfo?.refCode ?? "—"}</span>
+          <p className="lp-eyebrow">Profile &amp; Biodata</p>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <h1 className="!text-3xl">{detail.profile.subjectName}</h1>
+            {detail.caseInfo?.state ? <StatusBadge label={detail.caseInfo.state} /> : null}
+          </div>
+          <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+            Reference:{" "}
+            <span className="font-mono font-semibold text-[var(--ink-primary)]">
+              {detail.caseInfo?.refCode ?? "—"}
+            </span>
           </p>
         </div>
-        {detail.caseInfo?.state ? <StatusBadge label={detail.caseInfo.state} /> : null}
-      </div>
+
+        <div
+          role="tablist"
+          aria-label="Profile sections"
+          className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+        >
+          {(
+            [
+              ["details", "Details"],
+              ["preferences", "Preferences"],
+              ["media", `Photos (${visiblePhotos.length})`],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === key}
+              onClick={() => setActiveTab(key)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                activeTab === key
+                  ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </header>
 
       {detail.profile.identityLocked ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] p-4 text-xs text-[var(--ink-secondary)]">
+        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-4 py-3 text-xs text-[var(--ink-secondary)]">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-gold-text)]" aria-hidden="true" />
           <span>
             Name, gender, and date of birth are locked after verification call. To request an
-            identity correction, open{" "}
-            <a href="/account/privacy" className="font-semibold underline">
-              Privacy & Data
+            identity correction, please{" "}
+            <a href="/contact" className="font-semibold underline">
+              contact our desk
             </a>
             .
           </span>
@@ -270,588 +295,521 @@ export function Stage2BiodataClient({
       ) : null}
 
       {error ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-[var(--status-danger)]/40 bg-red-500/10 p-4 text-sm text-[var(--status-danger)]"
-        >
+        <div role="alert" className="lp-alert-error">
           {error}
         </div>
       ) : null}
 
-      <form onSubmit={(e) => void saveBiodata(e, false)} className="space-y-6">
-        {/* Category Consents (FR-050) */}
-        <section className="rounded-2xl border border-[var(--accent-gold)] bg-[var(--accent-gold-soft)]/50 p-6">
-          <div className="flex items-center gap-2 font-semibold text-sm">
-            <ShieldCheck className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
-            <span>Sensitive Attribute Consent Controls (Required per Category Saved)</span>
-          </div>
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-3 text-xs">
-            {[
-              { key: "cat_religion", label: "Religion preference" },
-              { key: "cat_caste", label: "Caste / Denomination" },
-              { key: "cat_horoscope", label: "Horoscope / Birth details" },
-              { key: "cat_income", label: "Annual income" },
-              { key: "cat_family", label: "Family details" },
-              { key: "cat_photos", label: "Profile photos" },
-            ].map((c) => (
-              <label key={c.key} className="flex items-center gap-2 font-medium">
-                <input
-                  type="checkbox"
-                  checked={Boolean(consents[c.key])}
-                  onChange={(e) => setConsents({ ...consents, [c.key]: e.target.checked })}
-                  className="h-4 w-4 rounded"
-                />
-                <span>{c.label}</span>
-              </label>
-            ))}
-          </div>
-        </section>
+      {activeTab !== "media" ? (
+        <form onSubmit={(e) => void saveBiodata(e, false)} className="space-y-6">
+          {activeTab === "details" ? (
+            <div className="space-y-4">
+              <section className="lp-card space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-xl font-semibold">Essential Details</h2>
+                  <span className="text-xs text-[var(--ink-muted)]">
+                    Fill the basics below — optional sections are tucked underneath
+                  </span>
+                </div>
 
-        {/* Biodata Core */}
-        <section className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
-          <h2 className="font-display text-2xl font-semibold">Personal & Lifestyle</h2>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label className="block text-sm font-medium">
-              Height (cm)
-              <input
-                type="number"
-                min={120}
-                max={230}
-                value={heightCm}
-                onChange={(e) => setHeightCm(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Diet
-              <select
-                value={diet}
-                onChange={(e) => setDiet(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              >
-                <option value="veg">Vegetarian</option>
-                <option value="non_veg">Non-Vegetarian</option>
-                <option value="eggetarian">Eggetarian</option>
-                <option value="vegan">Vegan</option>
-                <option value="jain">Jain</option>
-              </select>
-            </label>
-            <label className="block text-sm font-medium">
-              Mother Tongue
-              <select
-                value={motherTongueId}
-                onChange={(e) => setMotherTongueId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              >
-                {(lookups.mother_tongue ?? []).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.labelEn}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                  <label className="lp-label">
+                    Display Name
+                    <input
+                      type="text"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                    />
+                  </label>
+                  <label className="lp-label">
+                    Height (cm)
+                    <input
+                      type="number"
+                      min={120}
+                      max={230}
+                      value={heightCm}
+                      onChange={(e) => setHeightCm(e.target.value)}
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                    />
+                  </label>
+                  <label className="lp-label">
+                    Diet
+                    <select
+                      value={diet}
+                      onChange={(e) => setDiet(e.target.value)}
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                    >
+                      <option value="veg">Vegetarian</option>
+                      <option value="non_veg">Non-Vegetarian</option>
+                      <option value="eggetarian">Eggetarian</option>
+                      <option value="vegan">Vegan</option>
+                      <option value="jain">Jain</option>
+                    </select>
+                  </label>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm font-medium">
-              Smoking
-              <select
-                value={smoke}
-                onChange={(e) => setSmoke(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              >
-                <option value="no">No</option>
-                <option value="occasionally">Occasionally</option>
-                <option value="yes">Yes</option>
-              </select>
-            </label>
-            <label className="block text-sm font-medium">
-              Drinking
-              <select
-                value={drink}
-                onChange={(e) => setDrink(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              >
-                <option value="no">No</option>
-                <option value="occasionally">Occasionally</option>
-                <option value="yes">Yes</option>
-              </select>
-            </label>
-          </div>
-        </section>
+                  <label className="lp-label">
+                    Mother Tongue
+                    <select
+                      value={motherTongueId}
+                      onChange={(e) => setMotherTongueId(e.target.value)}
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                    >
+                      {(lookups.mother_tongue ?? []).map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="lp-label">
+                    Education
+                    <input
+                      type="text"
+                      value={educationSummary}
+                      onChange={(e) => setEducationSummary(e.target.value)}
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                    />
+                  </label>
+                  <label className="lp-label">
+                    Occupation / Role
+                    <input
+                      type="text"
+                      value={occupationSummary}
+                      onChange={(e) => setOccupationSummary(e.target.value)}
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                    />
+                  </label>
 
-        {/* Career, Income & Horoscope / Faith */}
-        <section className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
-          <h2 className="font-display text-2xl font-semibold">Education, Career & Community Notes</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm font-medium">
-              Full Display Name (for Biodata)
-              <input
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Annual Income (requires Income consent)
-              <input
-                type="text"
-                value={annualIncome}
-                onChange={(e) => setAnnualIncome(e.target.value)}
-                placeholder="e.g., 14 LPA"
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Education Summary
-              <input
-                type="text"
-                value={educationSummary}
-                onChange={(e) => setEducationSummary(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Occupation / Role
-              <input
-                type="text"
-                value={occupationSummary}
-                onChange={(e) => setOccupationSummary(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Designation
-              <input
-                type="text"
-                value={designation}
-                onChange={(e) => setDesignation(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Employer
-              <input
-                type="text"
-                value={employer}
-                onChange={(e) => setEmployer(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-          </div>
+                  <label className="lp-label">
+                    Religion *
+                    <select
+                      value={religionId}
+                      onChange={(e) => {
+                        setReligionId(e.target.value);
+                        setCasteId("");
+                        setDenominationId("");
+                      }}
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                    >
+                      {religions.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-          <div className="grid gap-4 sm:grid-cols-2 pt-2">
-            <label className="block text-sm font-medium">
-              Religion *
-              <select
-                value={religionId}
-                onChange={(e) => {
-                  setReligionId(e.target.value);
-                  setCasteId("");
-                  setDenominationId("");
-                }}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              >
-                {religions.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.labelEn}
-                  </option>
-                ))}
-              </select>
-            </label>
+                  {profileCastes.length > 0 ? (
+                    <label className="lp-label">
+                      Hindu Community
+                      <select
+                        value={casteId}
+                        onChange={(e) => {
+                          setCasteId(e.target.value);
+                          setDenominationId("");
+                        }}
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      >
+                        <option value="">Select community</option>
+                        {profileCastes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.labelEn}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <label className="lp-label">
+                      Christian Denomination
+                      <select
+                        value={denominationId}
+                        disabled={profileDenominations.length === 0}
+                        onChange={(e) => {
+                          setDenominationId(e.target.value);
+                          setCasteId("");
+                        }}
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      >
+                        <option value="">
+                          {profileDenominations.length > 0
+                            ? "Select denomination"
+                            : "Select religion first"}
+                        </option>
+                        {profileDenominations.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.labelEn}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
 
-            {profileCastes.length > 0 ? (
-              <label className="block text-sm font-medium">
-                Caste (Hindu)
-                <select
-                  value={casteId}
-                  onChange={(e) => {
-                    setCasteId(e.target.value);
-                    setDenominationId("");
-                  }}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-                >
-                  <option value="">Select Hindu caste</option>
-                  {profileCastes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.labelEn}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <label className="block text-sm font-medium">
-                Caste / Christian Denomination
-                <select
-                  value={denominationId}
-                  disabled={profileDenominations.length === 0}
-                  onChange={(e) => {
-                    setDenominationId(e.target.value);
-                    setCasteId("");
-                  }}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-                >
-                  <option value="">
-                    {profileDenominations.length > 0
-                      ? "Select Christian denomination"
-                      : "Select religion first"}
-                  </option>
-                  {profileDenominations.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.labelEn}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
+                  <label className="lp-label">
+                    Annual Income (optional)
+                    <input
+                      type="text"
+                      value={annualIncome}
+                      onChange={(e) => setAnnualIncome(e.target.value)}
+                      placeholder="e.g., 14 LPA"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                    />
+                  </label>
+                </div>
 
-          <label className="block text-sm font-medium">
-            Other / Specific Community Details (optional)
-            <input
-              type="text"
-              maxLength={120}
-              value={communityOther}
-              onChange={(e) => setCommunityOther(e.target.value)}
-              placeholder={
-                religionId === "rel_christian"
-                  ? "Sub-denomination, church or parish (optional)"
-                  : "Sub-caste or sect (optional)"
-              }
-              className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-            />
-          </label>
+                <details className="border-t border-[var(--border-subtle)] pt-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-[var(--accent-gold-text)] select-none">
+                    Optional: Lifestyle, Career &amp; Community Notes
+                  </summary>
+                  <div className="mt-3 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                    <label className="lp-label">
+                      Smoking
+                      <select
+                        value={smoke}
+                        onChange={(e) => setSmoke(e.target.value)}
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      >
+                        <option value="no">No</option>
+                        <option value="occasionally">Occasionally</option>
+                        <option value="yes">Yes</option>
+                      </select>
+                    </label>
+                    <label className="lp-label">
+                      Drinking
+                      <select
+                        value={drink}
+                        onChange={(e) => setDrink(e.target.value)}
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      >
+                        <option value="no">No</option>
+                        <option value="occasionally">Occasionally</option>
+                        <option value="yes">Yes</option>
+                      </select>
+                    </label>
+                    <label className="lp-label">
+                      Designation
+                      <input
+                        type="text"
+                        value={designation}
+                        onChange={(e) => setDesignation(e.target.value)}
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      />
+                    </label>
+                    <label className="lp-label">
+                      Employer
+                      <input
+                        type="text"
+                        value={employer}
+                        onChange={(e) => setEmployer(e.target.value)}
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      />
+                    </label>
+                    <label className="lp-label sm:col-span-2">
+                      Other Community Details
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={communityOther}
+                        onChange={(e) => setCommunityOther(e.target.value)}
+                        placeholder={
+                          religionId === "rel_christian"
+                            ? "Church or parish (optional)"
+                            : "Sub-community or sect (optional)"
+                        }
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      />
+                    </label>
+                  </div>
+                </details>
 
-          {religionId === "rel_hindu" ? (
-            <div className="grid gap-4 sm:grid-cols-3 pt-2">
-              <label className="block text-sm font-medium">
-                Gotra (requires Horoscope consent)
-                <input
-                  type="text"
-                  value={gotra}
-                  onChange={(e) => setGotra(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-                />
-              </label>
-              <label className="block text-sm font-medium">
-                Nakshatra
-                <input
-                  type="text"
-                  value={nakshatra}
-                  onChange={(e) => setNakshatra(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-                />
-              </label>
-              <label className="block text-sm font-medium">
-                Rashi
-                <input
-                  type="text"
-                  value={rashi}
-                  onChange={(e) => setRashi(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-                />
-              </label>
+                <details className="border-t border-[var(--border-subtle)] pt-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-[var(--accent-gold-text)] select-none">
+                    Optional: Family &amp; {religionId === "rel_hindu" ? "Horoscope" : "Parish"} Details
+                  </summary>
+                  <div className="mt-3 space-y-3.5">
+                    {religionId === "rel_hindu" ? (
+                      <div className="grid gap-3.5 sm:grid-cols-3">
+                        <label className="lp-label">
+                          Gotra
+                          <input
+                            type="text"
+                            value={gotra}
+                            onChange={(e) => setGotra(e.target.value)}
+                            className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          />
+                        </label>
+                        <label className="lp-label">
+                          Nakshatra
+                          <input
+                            type="text"
+                            value={nakshatra}
+                            onChange={(e) => setNakshatra(e.target.value)}
+                            className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          />
+                        </label>
+                        <label className="lp-label">
+                          Rashi
+                          <input
+                            type="text"
+                            value={rashi}
+                            onChange={(e) => setRashi(e.target.value)}
+                            className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          />
+                        </label>
+                      </div>
+                    ) : (
+                      <label className="lp-label">
+                        Church / Parish / Diocese
+                        <input
+                          type="text"
+                          value={churchDiocese}
+                          onChange={(e) => setChurchDiocese(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                    )}
+
+                    <div className="grid gap-3.5 sm:grid-cols-3">
+                      <label className="lp-label">
+                        Father&apos;s Occupation
+                        <input
+                          type="text"
+                          value={fatherOccupation}
+                          onChange={(e) => setFatherOccupation(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Mother&apos;s Occupation
+                        <input
+                          type="text"
+                          value={motherOccupation}
+                          onChange={(e) => setMotherOccupation(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                      <label className="lp-label">
+                        Native Place
+                        <input
+                          type="text"
+                          value={nativePlace}
+                          onChange={(e) => setNativePlace(e.target.value)}
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </details>
+              </section>
             </div>
-          ) : (
-            <label className="block text-sm font-medium">
-              Church / Parish / Diocese
-              <input
-                type="text"
-                value={churchDiocese}
-                onChange={(e) => setChurchDiocese(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-          )}
+          ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-3 pt-2">
-            <label className="block text-sm font-medium">
-              Father&apos;s Occupation
-              <input
-                type="text"
-                value={fatherOccupation}
-                onChange={(e) => setFatherOccupation(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Mother&apos;s Occupation
-              <input
-                type="text"
-                value={motherOccupation}
-                onChange={(e) => setMotherOccupation(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Native Place
-              <input
-                type="text"
-                value={nativePlace}
-                onChange={(e) => setNativePlace(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-              />
-            </label>
-          </div>
-        </section>
-
-        {/* Partner Preferences & Per-Field Visibility (FR-049) */}
-        <section className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
-            <h2 className="font-display text-2xl font-semibold">Partner Preferences</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <label className="block text-sm font-medium">
-                Preferred Min Age
-                <input
-                  type="number"
-                  min={18}
-                  max={85}
-                  value={ageMin}
-                  onChange={(e) => setAgeMin(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-                />
-              </label>
-              <label className="block text-sm font-medium">
-                Preferred Max Age
-                <input
-                  type="number"
-                  min={18}
-                  max={85}
-                  value={ageMax}
-                  onChange={(e) => setAgeMax(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-                />
-              </label>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium">
-                Preferred Religion
-                <select
-                  value={prefReligionId}
-                  onChange={(e) => {
-                    setPrefReligionId(e.target.value);
-                    setPrefCasteId("");
-                    setPrefDenominationId("");
-                  }}
-                  className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-                >
-                  <option value="">Any Religion</option>
-                  {religions.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.labelEn}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {prefCastes.length > 0 ? (
-                <label className="block text-sm font-medium">
-                  Preferred Caste (Hindu)
+          {activeTab === "preferences" ? (
+            <section className="lp-card space-y-4 p-5 sm:p-6">
+              <h2 className="font-display text-xl font-semibold">Partner Preferences</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="lp-label">
+                  Min Age
+                  <input
+                    type="number"
+                    min={18}
+                    max={85}
+                    value={ageMin}
+                    onChange={(e) => setAgeMin(e.target.value)}
+                    className="lp-input"
+                  />
+                </label>
+                <label className="lp-label">
+                  Max Age
+                  <input
+                    type="number"
+                    min={18}
+                    max={85}
+                    value={ageMax}
+                    onChange={(e) => setAgeMax(e.target.value)}
+                    className="lp-input"
+                  />
+                </label>
+                <label className="lp-label">
+                  Preferred Religion
                   <select
-                    value={prefCasteId}
+                    value={prefReligionId}
                     onChange={(e) => {
-                      setPrefCasteId(e.target.value);
+                      setPrefReligionId(e.target.value);
+                      setPrefCasteId("");
                       setPrefDenominationId("");
                     }}
-                    className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+                    className="lp-input"
                   >
-                    <option value="">Any Hindu Caste</option>
-                    {prefCastes.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.labelEn}
+                    <option value="">Any Religion</option>
+                    {religions.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.labelEn}
                       </option>
                     ))}
                   </select>
                 </label>
-              ) : (
-                <label className="block text-sm font-medium">
-                  Preferred Caste / Denomination
-                  <select
-                    value={prefDenominationId}
-                    disabled={prefDenominations.length === 0}
-                    onChange={(e) => {
-                      setPrefDenominationId(e.target.value);
-                      setPrefCasteId("");
-                    }}
-                    className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
-                  >
-                    <option value="">
-                      {prefDenominations.length > 0
-                        ? "Any Christian Denomination"
-                        : "Select religion first"}
-                    </option>
-                    {prefDenominations.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.labelEn}
+
+                {prefCastes.length > 0 ? (
+                  <label className="lp-label">
+                    Preferred Hindu Community
+                    <select
+                      value={prefCasteId}
+                      onChange={(e) => {
+                        setPrefCasteId(e.target.value);
+                        setPrefDenominationId("");
+                      }}
+                      className="lp-input"
+                    >
+                      <option value="">Any Hindu Community</option>
+                      {prefCastes.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <label className="lp-label">
+                    Preferred Denomination
+                    <select
+                      value={prefDenominationId}
+                      disabled={prefDenominations.length === 0}
+                      onChange={(e) => {
+                        setPrefDenominationId(e.target.value);
+                        setPrefCasteId("");
+                      }}
+                      className="lp-input"
+                    >
+                      <option value="">
+                        {prefDenominations.length > 0
+                          ? "Any Christian Denomination"
+                          : "Select religion first"}
                       </option>
-                    ))}
-                  </select>
-                </label>
-              )}
+                      {prefDenominations.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+
+              <label className="lp-label">
+                Expectations Note
+                <textarea
+                  rows={3}
+                  value={otherExpectations}
+                  onChange={(e) => setOtherExpectations(e.target.value)}
+                  className="lp-input"
+                />
+              </label>
+            </section>
+          ) : null}
+
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border-subtle)] pt-4">
+            <button type="submit" disabled={busy} className="lp-btn lp-btn-secondary lp-btn-sm">
+              <BusyButtonContent busy={busy} idleLabel="Save Draft" />
+            </button>
+
+            {detail.caseInfo?.state === "Stage2Open" ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={(e) => void saveBiodata(e, true)}
+                className="lp-btn lp-btn-primary lp-btn-sm"
+              >
+                <BusyButtonContent busy={busy} idleLabel="Submit Biodata for Review" />
+              </button>
+            ) : null}
+          </div>
+        </form>
+      ) : (
+        <section className="lp-card space-y-4 p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <Upload className="h-5 w-5 text-[var(--accent-gold-text)]" aria-hidden="true" />
+            <h2 className="font-display text-xl font-semibold">Photos &amp; Biodata PDF</h2>
+          </div>
+
+          {uploadState ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="space-y-1.5 rounded-xl border border-[var(--accent-gold)] bg-[var(--accent-gold-soft)]/50 p-3 text-xs"
+            >
+              <div className="flex items-center justify-between font-medium">
+                <span>
+                  {uploadState.label} ({uploadState.pct}%)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => activeXhrRef.current?.abort()}
+                  className="font-semibold text-[var(--status-danger)] underline"
+                >
+                  Cancel
+                </button>
+              </div>
+              <progress value={uploadState.pct} max={100} className="h-2 w-full rounded" />
             </div>
-            <label className="block text-sm font-medium">
-              Expectations Note
-              <textarea
-                rows={3}
-                value={otherExpectations}
-                onChange={(e) => setOtherExpectations(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 text-xs">
+              <span className="block text-sm font-semibold">Upload Photograph (JPEG/PNG/WebP)</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => handleFileUpload("photo", e.target.files?.[0] ?? null)}
+                className="mt-2 block w-full text-xs"
+              />
+            </label>
+            <label className="block rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 text-xs">
+              <span className="block text-sm font-semibold">Upload Biodata / Horoscope (PDF)</span>
+              <input
+                type="file"
+                accept="application/pdf"
+                onChange={(e) => handleFileUpload("document", e.target.files?.[0] ?? null)}
+                className="mt-2 block w-full text-xs"
               />
             </label>
           </div>
 
-          <div className="lp-card space-y-3 p-6">
-            <h2 className="font-display text-2xl font-semibold">Visibility &amp; Featured Opt-In</h2>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              All fields default to Private (Admin Only) until you opt in to sharing after mutual consent.
-            </p>
-            <div className="space-y-2">
-              {VISIBILITY_LABELS.map((item) => (
-                <div key={item.key} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium">{item.label}</span>
-                  <select
-                    aria-label={`Visibility for ${item.label}`}
-                    value={visibility[item.key]}
-                    onChange={(e) =>
-                      setVisibility({
-                        ...visibility,
-                        [item.key]: e.target.value as VisibilityLevel,
-                      })
-                    }
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--white)] px-2.5 py-1.5 text-xs"
+          {visiblePhotos.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {visiblePhotos.map((ph) => (
+                <div
+                  key={ph.id}
+                  className="relative rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs"
+                >
+                  <button
+                    type="button"
+                    disabled={deletingPhotoId === ph.id}
+                    onClick={() => void deletePhoto(ph.id)}
+                    aria-label="Remove photo"
+                    title="Remove photo"
+                    className="absolute top-4 right-4 z-10 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#19181f]/80 text-white shadow-sm transition hover:bg-[#b43c3c] disabled:opacity-50"
                   >
-                    <option value="staff_only">Private (Default)</option>
-                    <option value="after_mutual_consent">After Mutual Consent</option>
-                  </select>
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={ph.thumbUrl}
+                    alt="Uploaded profile photo"
+                    className="h-32 w-full rounded-lg object-cover"
+                  />
+                  <div className="mt-2 flex items-center justify-between">
+                    <StatusBadge label={ph.moderationStatus} />
+                    <span>
+                      {ph.width}×{ph.height}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
-
-            <label className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--accent-gold)] bg-[var(--accent-gold-soft)]/50 p-3 text-xs text-[var(--ink-primary)]">
-              <input
-                type="checkbox"
-                checked={showcasePublic}
-                onChange={(e) => setShowcasePublic(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded"
-              />
-              <span>
-                <strong>Showcase my profile publicly in Featured Matches</strong> (displays only
-                first/display name, age, profession, city, and approved primary photo once your
-                profile is active).
-              </span>
-            </label>
-          </div>
-        </section>
-
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="submit"
-            disabled={busy}
-            className="lp-btn lp-btn-secondary"
-          >
-            <BusyButtonContent busy={busy} idleLabel="Save Stage 2 Draft" />
-          </button>
-
-          {detail.caseInfo?.state === "Stage2Open" ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={(e) => void saveBiodata(e, true)}
-              className="lp-btn lp-btn-primary"
-            >
-              <BusyButtonContent busy={busy} idleLabel="Submit Biodata for Review" />
-            </button>
           ) : null}
-        </div>
-      </form>
-
-      {/* Media Uploads Section */}
-      <section className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
-        <div className="flex items-center gap-2">
-          <Upload className="h-5 w-5 text-[var(--accent-gold-text)]" aria-hidden="true" />
-          <h2 className="font-display text-2xl font-semibold">Photos & Biodata PDF</h2>
-        </div>
-
-        <label className="flex items-start gap-2 text-xs text-[var(--ink-secondary)]">
-          <input
-            type="checkbox"
-            checked={photoRights}
-            onChange={(e) => setPhotoRights(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded"
-          />
-          <span>
-            I confirm these photographs/PDF documents belong to the profile subject and we consent
-            to registration-desk review (EXIF location metadata is automatically stripped).
-          </span>
-        </label>
-
-        {uploadState ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="space-y-1.5 rounded-xl border border-[var(--accent-gold)] bg-[var(--accent-gold-soft)]/50 p-3 text-xs"
-          >
-            <div className="flex items-center justify-between font-medium">
-              <span>
-                {uploadState.label} ({uploadState.pct}%)
-              </span>
-              <button
-                type="button"
-                onClick={() => activeXhrRef.current?.abort()}
-                className="font-semibold text-[var(--status-danger)] underline"
-              >
-                Cancel
-              </button>
-            </div>
-            <progress value={uploadState.pct} max={100} className="h-2 w-full rounded" />
-          </div>
-        ) : null}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 text-xs">
-            <span className="block font-semibold text-sm">Upload Photograph (JPEG/PNG/WebP)</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => handleFileUpload("photo", e.target.files?.[0] ?? null)}
-              className="mt-2 block w-full text-xs"
-            />
-          </label>
-          <label className="block rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 text-xs">
-            <span className="block font-semibold text-sm">Upload Biodata / Horoscope (PDF)</span>
-            <input
-              type="file"
-              accept="application/pdf"
-              onChange={(e) => handleFileUpload("document", e.target.files?.[0] ?? null)}
-              className="mt-2 block w-full text-xs"
-            />
-          </label>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          {detail.photos.map((ph) => (
-            <div
-              key={ph.id}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs"
-            >
-              {/* Signed private photo route */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={ph.thumbUrl}
-                alt="Uploaded profile photo"
-                className="h-32 w-full rounded-lg object-cover"
-              />
-              <div className="mt-2 flex items-center justify-between">
-                <StatusBadge label={ph.moderationStatus} />
-                <span>
-                  {ph.width}×{ph.height}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

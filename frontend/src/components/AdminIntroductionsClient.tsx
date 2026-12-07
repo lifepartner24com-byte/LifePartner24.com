@@ -86,12 +86,10 @@ export function AdminIntroductionsClient({
 
   return (
     <div className="space-y-6">
-      <header className="lp-card p-6 sm:p-8">
+      <header className="border-b border-[var(--border-subtle)] pb-5">
         <p className="lp-eyebrow">Matchmaking Coordination</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-          Introductions Queue
-        </h1>
-        <p className="mt-1 text-sm text-[#69686A]">
+        <h1 className="mt-1 !text-3xl">Introductions Queue</h1>
+        <p className="mt-1 text-sm text-[var(--ink-secondary)]">
           Counterparty contact details require verified mutual consent IDs for both families before
           sharing.
         </p>
@@ -103,27 +101,27 @@ export function AdminIntroductionsClient({
           description="Member interests and consented introductions appear here."
         />
       ) : (
-        <div className="space-y-4">
+        <div className="grid gap-4 md:grid-cols-2">
           {items.map((intro) => (
-            <section key={intro.id} className="lp-card p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <section key={intro.id} className="lp-card flex flex-col justify-between p-5">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="font-mono text-xs font-semibold text-[#303039]">
+                  <span className="font-mono text-xs font-semibold text-[var(--ink-primary)]">
                     Intro {intro.id.slice(0, 10)}
                   </span>
-                  <p className="text-xs text-[#69686A]">
+                  <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
                     Updated {formatIstDateTime(intro.updatedAt)}
                   </p>
                 </div>
                 <StatusBadge label={intro.state} />
               </div>
 
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-3.5">
                 {["flagged", "b_contacted", "consented"].includes(intro.state) ? (
                   <button
                     type="button"
                     onClick={() => setShareIntroId(intro.id)}
-                    className="lp-btn-primary px-4 py-1.5 text-xs"
+                    className="lp-btn lp-btn-primary lp-btn-sm"
                   >
                     Share Details (Requires Both Consent IDs)
                   </button>
@@ -132,7 +130,7 @@ export function AdminIntroductionsClient({
                   <button
                     type="button"
                     onClick={() => setScheduleIntroId(intro.id)}
-                    className="lp-btn-quiet border-[#DED1A3] bg-[#F1EFE4] px-4 py-1.5 text-xs"
+                    className="lp-btn lp-btn-quiet lp-btn-sm"
                   >
                     Schedule Meeting
                   </button>
@@ -146,12 +144,12 @@ export function AdminIntroductionsClient({
       {shareIntroId ? (
         <form
           onSubmit={(e) => void shareDetails(e)}
-          className="lp-card space-y-4 border-[#C6B16D] p-6"
+          className="lp-card space-y-4 border-[var(--accent-gold)] p-6"
         >
-          <h2 className="font-display text-xl font-semibold text-[#303039]">
+          <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
             Verify Both Share Consents
           </h2>
-          <div className="grid gap-3 text-xs sm:grid-cols-2">
+          <div className="grid gap-4 text-xs sm:grid-cols-2">
             <label className="lp-label block">
               Party A Consent Record ID
               <input
@@ -173,14 +171,14 @@ export function AdminIntroductionsClient({
               />
             </label>
           </div>
-          <div className="flex gap-2">
-            <button type="submit" disabled={busy} className="lp-btn-primary px-5 py-2 text-xs">
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy} className="lp-btn lp-btn-primary lp-btn-sm">
               Confirm Mutual Consent &amp; Share
             </button>
             <button
               type="button"
               onClick={() => setShareIntroId(null)}
-              className="lp-btn-quiet px-4 py-2 text-xs"
+              className="lp-btn lp-btn-quiet lp-btn-sm"
             >
               Cancel
             </button>
@@ -191,10 +189,12 @@ export function AdminIntroductionsClient({
       {scheduleIntroId ? (
         <form
           onSubmit={(e) => void schedule(e)}
-          className="lp-card space-y-4 border-[#C6B16D] p-6"
+          className="lp-card space-y-4 border-[var(--accent-gold)] p-6"
         >
-          <h2 className="font-display text-xl font-semibold text-[#303039]">Schedule Meeting</h2>
-          <div className="grid gap-3 text-xs sm:grid-cols-2">
+          <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
+            Schedule Meeting
+          </h2>
+          <div className="grid gap-4 text-xs sm:grid-cols-2">
             <label className="lp-label block">
               Mode
               <select
@@ -202,7 +202,7 @@ export function AdminIntroductionsClient({
                 onChange={(e) => setMode(e.target.value as typeof mode)}
                 className="lp-input mt-1"
               >
-                <option value="office">Vidya Nagar Office</option>
+                <option value="office">Office Desk</option>
                 <option value="other_venue">Family Venue</option>
                 <option value="video">Video Call</option>
                 <option value="phone">Phone Call</option>
@@ -218,14 +218,14 @@ export function AdminIntroductionsClient({
               />
             </label>
           </div>
-          <div className="flex gap-2">
-            <button type="submit" disabled={busy} className="lp-btn-primary px-5 py-2 text-xs">
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy} className="lp-btn lp-btn-primary lp-btn-sm">
               Save Meeting (+24h default)
             </button>
             <button
               type="button"
               onClick={() => setScheduleIntroId(null)}
-              className="lp-btn-quiet px-4 py-2 text-xs"
+              className="lp-btn lp-btn-quiet lp-btn-sm"
             >
               Cancel
             </button>

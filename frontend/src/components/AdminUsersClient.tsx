@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Check, Eye, Pencil, Search, ShieldOff, ShieldCheck, X } from "lucide-react";
+import { Check, Eye, MoreHorizontal, Pencil, Search, ShieldCheck, ShieldOff, X } from "lucide-react";
 import type { AdminUserProfileItem } from "@/lib/contracts";
-import { apiRequest, formatIstDateTime } from "@/lib/format";
+import { apiRequest } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
 import { EmptyStateCard, StatusBadge } from "./UiPrimitives";
 
@@ -85,6 +85,7 @@ export function AdminUsersClient({
   >(initialApprovalFilter);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   // Biodata detail modal
   const [detail, setDetail] = useState<BiodataDetail | null>(null);
@@ -217,20 +218,19 @@ export function AdminUsersClient({
 
   return (
     <div className="space-y-6">
-      <header className="lp-card p-6 sm:p-8">
-        <p className="lp-eyebrow">Directory &amp; Approvals</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-          Users &amp; Matrimonial Profiles
-        </h1>
-        <p className="mt-1 text-sm text-[#69686A]">
-          Search members, inspect full biodata and uploaded photos, edit permitted profile fields,
-          activate/suspend accounts, and approve or reject profiles.
-        </p>
+      <header className="space-y-4 border-b border-[var(--border-subtle)] pb-5">
+        <div>
+          <p className="lp-eyebrow">Directory &amp; Approvals</p>
+          <h1 className="mt-1 !text-3xl">Users &amp; Matrimonial Profiles</h1>
+          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+            Search members, inspect biodata and photos, edit permitted fields, or approve profiles.
+          </p>
+        </div>
 
-        <form onSubmit={handleSearch} className="mt-5 grid gap-3 sm:grid-cols-4">
+        <form onSubmit={handleSearch} className="grid gap-3 sm:grid-cols-4">
           <div className="relative sm:col-span-2">
             <Search
-              className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#69686A]"
+              className="pointer-events-none absolute top-4 left-3.5 h-4 w-4 text-[var(--ink-muted)]"
               aria-hidden="true"
             />
             <input
@@ -238,7 +238,7 @@ export function AdminUsersClient({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, email, phone, or ref code..."
-              className="lp-input pl-9"
+              className="lp-input !mt-0 pl-10"
             />
           </div>
           <select
@@ -249,7 +249,7 @@ export function AdminUsersClient({
               void loadList(1, search, v, approvalFilter);
             }}
             aria-label="Filter by account status"
-            className="lp-input"
+            className="lp-input !mt-0"
           >
             <option value="all">All Account Statuses</option>
             <option value="active">Active Accounts</option>
@@ -263,7 +263,7 @@ export function AdminUsersClient({
               void loadList(1, search, statusFilter, v);
             }}
             aria-label="Filter by profile approval"
-            className="lp-input"
+            className="lp-input !mt-0"
           >
             <option value="all">All Profile States</option>
             <option value="pending">Pending Approval</option>
@@ -280,10 +280,10 @@ export function AdminUsersClient({
           description="Try clearing your search query or changing the status filters."
         />
       ) : (
-        <div className="lp-card overflow-hidden">
+        <div className="lp-card overflow-visible">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E6E1D3] bg-[#F1EFE4] text-[#303039]">
+              <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)]">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-semibold">
                     Member Account
@@ -297,12 +297,12 @@ export function AdminUsersClient({
                   <th scope="col" className="px-4 py-3 font-semibold">
                     Photos
                   </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
                     Actions
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E6E1D3]">
+              <tbody className="divide-y divide-[var(--border-subtle)]">
                 {data.items.map((item) => {
                   const canApproveOrReject =
                     item.caseId &&
@@ -313,150 +313,187 @@ export function AdminUsersClient({
                     );
 
                   return (
-                    <tr key={`${item.accountId}:${item.profileId ?? "none"}`} className="align-top">
-                      <td className="px-4 py-3.5">
-                        <p className="font-semibold text-[#303039]">{item.fullName}</p>
-                        <p className="text-[#69686A]">{item.email ?? "No email"}</p>
-                        <p className="text-[#69686A]">{item.phoneMasked}</p>
-                        <p className="mt-1 text-[11px] text-[#69686A]">
-                          Joined {formatIstDateTime(item.accountCreatedAt)}
+                    <tr
+                      key={`${item.accountId}:${item.profileId ?? "none"}`}
+                      className="align-middle transition-colors hover:bg-[var(--bg-surface-subtle)]/35"
+                    >
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-[var(--ink-primary)]">{item.fullName}</p>
+                        <p className="mt-0.5 text-[var(--ink-muted)]">
+                          {item.email ?? "No email"} ·{" "}
+                          <span className="tabular-nums">{item.phoneMasked}</span>
                         </p>
                       </td>
 
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3">
                         {item.profileId ? (
                           <div>
-                            <p className="font-semibold text-[#303039]">
-                              {item.subjectName}{" "}
-                              <span className="font-normal text-[#69686A]">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-[var(--ink-primary)]">
+                                {item.subjectName}
+                              </span>
+                              <span className="text-[var(--ink-muted)]">
                                 ({item.gender}, {item.relationship})
                               </span>
-                            </p>
-                            {item.refCode ? (
-                              <p className="font-mono text-[11px] text-[#8E7735]">{item.refCode}</p>
-                            ) : null}
-                            <p className="mt-1 text-[#69686A]">
+                              {item.refCode ? (
+                                <span className="font-mono text-[11px] text-[var(--accent-gold-text)]">
+                                  {item.refCode}
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="mt-0.5 truncate max-w-xs text-[var(--ink-secondary)]">
                               {[item.educationSummary, item.occupationSummary]
                                 .filter(Boolean)
                                 .join(" · ") || "Education/occupation pending"}
                             </p>
-                            {item.showcasePublic ? (
-                              <span className="mt-1 inline-block rounded-full border border-[#DED1A3] bg-[#F1EFE4] px-2 py-0.5 text-[10px] font-medium text-[#303039]">
-                                Public Showcase Opt-In
-                              </span>
-                            ) : null}
                           </div>
                         ) : (
-                          <span className="text-[#69686A]">No profile submitted yet</span>
+                          <span className="text-[var(--ink-muted)]">No profile yet</span>
                         )}
                       </td>
 
-                      <td className="px-4 py-3.5 space-y-1.5">
-                        <div>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge label={item.accountStatus} />
+                          {item.caseState ? <StatusBadge label={item.caseState} /> : null}
                         </div>
-                        {item.caseState ? (
-                          <div>
-                            <StatusBadge label={item.caseState} />
-                          </div>
-                        ) : null}
                       </td>
 
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3 whitespace-nowrap tabular-nums">
                         {item.primaryPhotoPreviewUrl ? (
                           <div className="flex items-center gap-2">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={item.primaryPhotoPreviewUrl}
                               alt={`Profile thumbnail for ${item.subjectName ?? item.fullName}`}
-                              className="h-10 w-10 rounded-full border border-[#DED1A3] object-cover"
+                              className="h-8 w-8 rounded-lg border border-[var(--accent-gold-light)] object-cover"
                             />
-                            <span className="text-[#69686A]">
+                            <span className="text-[var(--ink-secondary)]">
                               {item.approvedPhotoCount}/{item.photoCount}
                             </span>
                           </div>
                         ) : (
-                          <span className="text-[#69686A]">{item.photoCount} photo(s)</span>
+                          <span className="text-[var(--ink-muted)]">{item.photoCount}</span>
                         )}
                       </td>
 
-                      <td className="px-4 py-3.5">
-                        <div className="flex flex-wrap gap-1.5">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="relative flex items-center justify-end gap-1.5">
                           {item.profileId ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busyId === item.profileId}
-                                onClick={() => void openBiodata(item.profileId!)}
-                                className="lp-btn-quiet px-2.5 py-1 text-[11px]"
-                              >
-                                <Eye className="h-3 w-3" aria-hidden="true" />
-                                <span>Biodata</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(item)}
-                                className="lp-btn-quiet px-2.5 py-1 text-[11px]"
-                              >
-                                <Pencil className="h-3 w-3" aria-hidden="true" />
-                                <span>Edit</span>
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              disabled={busyId === item.profileId}
+                              onClick={() => void openBiodata(item.profileId!)}
+                              className="lp-btn-quiet px-3 py-1.5 text-[11px]"
+                            >
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Biodata</span>
+                            </button>
                           ) : null}
 
                           {item.caseId ? (
                             <Link
                               href={`/admin/cases/${encodeURIComponent(item.caseId)}`}
-                              className="lp-btn-quiet px-2.5 py-1 text-[11px]"
+                              className="lp-btn-quiet px-3 py-1.5 text-[11px]"
                             >
                               Case
                             </Link>
                           ) : null}
 
-                          {canApproveOrReject && item.caseId ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busyId === item.caseId}
-                                onClick={() => void reviewProfile(item.caseId!, "approve")}
-                                className="inline-flex items-center gap-1 rounded-full bg-[#2E7D4F] px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-50"
-                              >
-                                <Check className="h-3 w-3" aria-hidden="true" />
-                                <span>Approve</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busyId === item.caseId}
-                                onClick={() => void reviewProfile(item.caseId!, "reject")}
-                                className="inline-flex items-center gap-1 rounded-full bg-[#B43C3C] px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-50"
-                              >
-                                <X className="h-3 w-3" aria-hidden="true" />
-                                <span>Reject</span>
-                              </button>
-                            </>
-                          ) : null}
+                          <button
+                            type="button"
+                            aria-label="More actions"
+                            aria-expanded={openMenuId === item.accountId}
+                            onClick={() =>
+                              setOpenMenuId((cur) => (cur === item.accountId ? null : item.accountId))
+                            }
+                            className="lp-btn-quiet px-2 py-1.5 text-[11px]"
+                          >
+                            <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
 
-                          {item.accountStatus === "active" ? (
-                            <button
-                              type="button"
-                              disabled={busyId === item.accountId}
-                              onClick={() => void toggleAccountStatus(item.accountId, "suspended")}
-                              className="inline-flex items-center gap-1 rounded-full border border-[#B43C3C]/40 px-2.5 py-1 text-[11px] font-medium text-[#B43C3C] hover:bg-[#FDF2F2]"
+                          {openMenuId === item.accountId ? (
+                            <div
+                              role="menu"
+                              className="absolute top-full right-0 z-30 mt-1.5 w-44 rounded-xl border border-[var(--border-subtle)] bg-white p-1.5 shadow-[var(--shadow-elevated)]"
                             >
-                              <ShieldOff className="h-3 w-3" aria-hidden="true" />
-                              <span>Suspend</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busyId === item.accountId}
-                              onClick={() => void toggleAccountStatus(item.accountId, "active")}
-                              className="inline-flex items-center gap-1 rounded-full border border-[#2E7D4F]/40 px-2.5 py-1 text-[11px] font-medium text-[#2E7D4F]"
-                            >
-                              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                              <span>Activate</span>
-                            </button>
-                          )}
+                              {item.profileId ? (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    openEditModal(item);
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-surface-subtle)]"
+                                >
+                                  <Pencil className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                                  <span>Edit Profile</span>
+                                </button>
+                              ) : null}
+
+                              {canApproveOrReject && item.caseId ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={busyId === item.caseId}
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      void reviewProfile(item.caseId!, "approve");
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#2e7d4f] hover:bg-[#f0f9f4] disabled:opacity-50"
+                                  >
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>Approve Profile</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={busyId === item.caseId}
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      void reviewProfile(item.caseId!, "reject");
+                                    }}
+                                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#b43c3c] hover:bg-[#fdf2f2] disabled:opacity-50"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                    <span>Reject Profile</span>
+                                  </button>
+                                </>
+                              ) : null}
+
+                              {item.accountStatus === "active" ? (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  disabled={busyId === item.accountId}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    void toggleAccountStatus(item.accountId, "suspended");
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#b43c3c] hover:bg-[#fdf2f2] disabled:opacity-50"
+                                >
+                                  <ShieldOff className="h-3.5 w-3.5" />
+                                  <span>Suspend Account</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  disabled={busyId === item.accountId}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    void toggleAccountStatus(item.accountId, "active");
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#2e7d4f] hover:bg-[#f0f9f4] disabled:opacity-50"
+                                >
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  <span>Activate Account</span>
+                                </button>
+                              )}
+                            </div>
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -466,7 +503,7 @@ export function AdminUsersClient({
             </table>
           </div>
 
-          <div className="flex items-center justify-between border-t border-[#E6E1D3] bg-[#F1EFE4] px-4 py-3 text-xs text-[#69686A]">
+          <div className="flex items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-4 py-3 text-xs text-[var(--ink-secondary)]">
             <span>
               {loading ? "Refreshing..." : `Showing page ${data.page} of ${totalPages} (${data.total} total)`}
             </span>

@@ -3,7 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Globe, Pause, PhoneCall, Play, Settings, XCircle } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Pause,
+  Play,
+  Settings,
+  XCircle,
+} from "lucide-react";
 import type { MemberDashboardSummary } from "@/lib/contracts";
 import { apiRequest, BRAND_CONTACT, formatIstDateTime } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
@@ -62,28 +69,6 @@ export function MemberDashboardClient({
   } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const requestCallback = async (profileId: string, caseId: string) => {
-    setBusyId(caseId);
-    try {
-      await apiRequest(`/api/account/profiles/${profileId}/callback`, {
-        method: "POST",
-        csrfToken,
-        body: { caseId },
-      });
-      setDashboard((prev) => ({
-        ...prev,
-        profiles: prev.profiles.map((p) =>
-          p.caseId === caseId ? { ...p, hasOpenCallback: true } : p,
-        ),
-      }));
-      pushToast("Callback request recorded.", "success");
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Could not schedule callback.", "error");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const togglePause = async (profileId: string, paused: boolean) => {
     setBusyId(profileId);
     try {
@@ -136,26 +121,25 @@ export function MemberDashboardClient({
 
   return (
     <div className="space-y-6">
-      {/* Welcome Banner */}
-      <section className="lp-card flex flex-col justify-between gap-5 p-6 sm:flex-row sm:items-center sm:p-8">
+      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-center">
         <div>
           <p className="lp-eyebrow">Welcome back</p>
           <h1 className="mt-1 !text-3xl">{fullName || "Member Dashboard"}</h1>
-          <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
+          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
             {email ? `${email} · ` : ""}Mobile ending ••••{accountPhoneLast4}
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <Link href="/account/settings" className="lp-btn lp-btn-secondary lp-btn-sm">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link href="/account/settings" className="lp-btn lp-btn-quiet lp-btn-sm">
             <Settings className="h-4 w-4" aria-hidden="true" />
             <span>Account Settings</span>
           </Link>
           <Link href="/account/profiles/new" className="lp-btn lp-btn-primary lp-btn-sm">
-            <span>New Profile</span>
+            <span>{dashboard.profiles.length > 0 ? "My Profile" : "Create Profile"}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
-      </section>
+      </header>
 
       {dashboard.profiles.length === 0 ? (
         <EmptyStateCard
@@ -181,12 +165,6 @@ export function MemberDashboardClient({
                       <h2 className="!text-2xl">{p.subjectName}</h2>
                       {p.caseState ? <StatusBadge label={p.caseState} /> : null}
                       {p.pausedAt ? <StatusBadge label="Paused" /> : null}
-                      {p.showcasePublic ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-gold)] bg-[var(--accent-gold-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--accent-gold-text)]">
-                          <Globe className="h-3 w-3" aria-hidden="true" />
-                          Featured Opt-In
-                        </span>
-                      ) : null}
                     </div>
                     <p className="mt-1 text-xs text-[var(--ink-secondary)]">
                       Reference: <span className="font-mono font-semibold">{p.refCode ?? "—"}</span> ·{" "}
@@ -201,7 +179,8 @@ export function MemberDashboardClient({
                         href={`/account/profiles/${p.profileId}/biodata`}
                         className="lp-btn lp-btn-primary lp-btn-sm"
                       >
-                        Biodata, Photos &amp; Privacy
+                        <span>Edit Profile &amp; Biodata</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </Link>
                     ) : null}
 
@@ -213,97 +192,126 @@ export function MemberDashboardClient({
                         Match Suggestions ({p.openSuggestionsCount})
                       </Link>
                     ) : null}
-
-                    {!isClosed && p.caseId ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={p.hasOpenCallback || busyId === p.caseId}
-                          onClick={() => void requestCallback(p.profileId, p.caseId!)}
-                          className="lp-btn lp-btn-quiet lp-btn-sm"
-                        >
-                          <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{p.hasOpenCallback ? "Callback Requested" : "Request Callback"}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={busyId === p.profileId}
-                          onClick={() => void togglePause(p.profileId, !p.pausedAt)}
-                          className="lp-btn lp-btn-quiet lp-btn-sm"
-                        >
-                          {p.pausedAt ? (
-                            <>
-                              <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Resume</span>
-                            </>
-                          ) : (
-                            <>
-                              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Pause</span>
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setWithdrawTarget({
-                              profileId: p.profileId,
-                              caseId: p.caseId!,
-                              version: p.caseVersion ?? 1,
-                              name: p.subjectName,
-                            })
-                          }
-                          className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--status-danger)]/40 px-3 py-1.5 text-xs font-semibold text-[var(--status-danger)] hover:bg-red-500/10"
-                        >
-                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Withdraw</span>
-                        </button>
-                      </>
-                    ) : null}
                   </div>
                 </div>
 
-                {/* Profile Completion Indicator */}
-                <div className="mt-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
+                {/* Profile Completion Bar */}
+                <div className="mt-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-4">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[var(--ink-primary)]">
                       Profile Completion
                     </span>
-                    <span className="font-semibold text-[var(--accent-gold-text)]">
+                    <span className="font-semibold text-[var(--accent-gold-text)] tabular-nums">
                       {p.completionPercent}%
                     </span>
                   </div>
-                  <progress
-                    value={p.completionPercent}
-                    max={100}
+                  <div
+                    role="progressbar"
+                    aria-valuenow={p.completionPercent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
                     aria-label={`Profile completion for ${p.subjectName}`}
-                    className="mt-2 h-2 w-full overflow-hidden rounded-full"
-                  />
+                    className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]"
+                  >
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[var(--accent-gold)] to-[var(--accent-pink)] transition-all duration-500"
+                      style={{ width: `${Math.min(100, Math.max(0, p.completionPercent))}%` }}
+                    />
+                  </div>
                 </div>
 
-                {/* Milestone Timeline */}
+                {/* Connected Milestone Stepper */}
                 <ol
                   aria-label="Profile progress milestones"
-                  className="mt-5 grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-4 lg:grid-cols-7"
+                  className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7"
                 >
                   {TIMELINE_MILESTONES.map((step, idx) => {
+                    const completed = idx < currentIdx;
+                    const current = idx === currentIdx;
                     const reached = idx <= currentIdx;
                     return (
-                      <li
-                        key={step.key}
-                        className={`rounded-xl border px-3 py-2 text-xs ${
-                          reached
-                            ? "border-[var(--accent-gold)] bg-[var(--accent-gold-soft)] font-semibold text-[var(--ink-primary)]"
-                            : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-muted)]"
-                        }`}
-                      >
-                        {idx + 1}. {step.label}
+                      <li key={step.key} className="flex items-center gap-2 lg:flex-col lg:items-start lg:gap-1.5">
+                        <div className="flex items-center gap-2 lg:w-full">
+                          <span
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition ${
+                              completed
+                                ? "bg-[var(--accent-gold)] text-white"
+                                : current
+                                  ? "bg-[var(--accent-pink)] text-white ring-4 ring-[var(--accent-pink)]/15"
+                                  : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-muted)]"
+                            }`}
+                          >
+                            {completed ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              idx + 1
+                            )}
+                          </span>
+                          {idx < TIMELINE_MILESTONES.length - 1 ? (
+                            <span
+                              aria-hidden="true"
+                              className={`hidden h-0.5 flex-1 rounded-full lg:block ${
+                                idx < currentIdx
+                                  ? "bg-[var(--accent-gold)]"
+                                  : "bg-[var(--border-subtle)]"
+                              }`}
+                            />
+                          ) : null}
+                        </div>
+                        <span
+                          className={`text-[11px] leading-tight ${
+                            reached
+                              ? "font-semibold text-[var(--ink-primary)]"
+                              : "text-[var(--ink-muted)]"
+                          }`}
+                        >
+                          {step.label}
+                        </span>
                       </li>
                     );
                   })}
                 </ol>
+
+                {!isClosed && p.caseId ? (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === p.profileId}
+                        onClick={() => void togglePause(p.profileId, !p.pausedAt)}
+                        className="lp-btn lp-btn-quiet lp-btn-sm"
+                      >
+                        {p.pausedAt ? (
+                          <>
+                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Resume</span>
+                          </>
+                        ) : (
+                          <>
+                            <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Pause</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWithdrawTarget({
+                          profileId: p.profileId,
+                          caseId: p.caseId!,
+                          version: p.caseVersion ?? 1,
+                          name: p.subjectName,
+                        })
+                      }
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--status-danger)]/35 px-3 py-1.5 text-xs font-semibold text-[var(--status-danger)] transition hover:bg-red-500/10"
+                    >
+                      <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Withdraw</span>
+                    </button>
+                  </div>
+                ) : null}
               </section>
             );
           })}

@@ -136,22 +136,21 @@ export function AdminReportsClient({
 
   return (
     <div className="space-y-6">
-      <header className="lp-card p-6 sm:p-8">
-        <p className="lp-eyebrow">Compliance &amp; Observability</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-          Reports, Privacy &amp; Activity Logs
-        </h1>
-        <p className="mt-1 text-sm text-[#69686A]">
-          Inspect platform statistics, process DPDP export/deletion requests, run retention cleanups,
-          and view hash-chained audit logs.
-        </p>
+      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 lg:flex-row lg:items-end">
+        <div>
+          <p className="lp-eyebrow">Compliance &amp; Observability</p>
+          <h1 className="mt-1 !text-3xl">Reports, Privacy &amp; Activity Logs</h1>
+          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+            Platform statistics, DPDP export/deletion requests, retention cleanups, and audit logs.
+          </p>
+        </div>
 
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
           {(
             [
               ["summary", "Summary Report"],
-              ["privacy", `Privacy Requests (${data.privacyRequests.length})`],
-              ["retention", "Data Retention"],
+              ["privacy", `Privacy (${data.privacyRequests.length})`],
+              ["retention", "Retention"],
               ["audit", "Activity Logs"],
             ] as const
           ).map(([k, lbl]) => (
@@ -165,10 +164,10 @@ export function AdminReportsClient({
                   setTab(k);
                 }
               }}
-              className={`rounded-full border px-4 py-2 text-xs font-medium ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 tab === k
-                  ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
-                  : "border-[#E6E1D3] bg-[#FFFFFF] text-[#69686A]"
+                  ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               {lbl}

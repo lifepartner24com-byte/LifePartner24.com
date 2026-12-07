@@ -176,7 +176,22 @@
     transition: background-color 160ms var(--ease-calm), border-color 160ms var(--ease-calm), color 160ms var(--ease-calm);
     cursor: pointer;
   }
-  .lp-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .lp-btn:disabled,
+  .lp-btn-primary:disabled,
+  .lp-btn-secondary:disabled,
+  .lp-btn-quiet:disabled { opacity: 0.55; cursor: not-allowed; }
+  .lp-btn-primary,
+  .lp-btn-secondary,
+  .lp-btn-quiet {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border-radius: 0.65rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 160ms var(--ease-calm), border-color 160ms var(--ease-calm), color 160ms var(--ease-calm);
+  }
   .lp-btn-primary { background-color: var(--accent-pink); color: var(--white); border: 1px solid var(--accent-pink); }
   .lp-btn-primary:hover:not(:disabled) { background-color: var(--accent-pink-hover); border-color: var(--accent-pink-hover); }
   .lp-btn-secondary { background-color: transparent; color: var(--ink-primary); border: 1px solid var(--accent-gold); }

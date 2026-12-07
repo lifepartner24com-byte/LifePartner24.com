@@ -6,7 +6,7 @@ import type { AdminOverview } from "@/lib/contracts";
 import { apiRequest, formatInrFromPaise } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
 
-type SettingsTab = "plans" | "content" | "stories" | "faqs" | "lookups" | "security";
+type SettingsTab = "plans" | "stories" | "security";
 
 export function AdminSettingsClient({
   csrfToken,
@@ -30,29 +30,11 @@ export function AdminSettingsClient({
   );
   const [planPublic, setPlanPublic] = useState(true);
 
-  // About content editor
-  const [aboutTitle, setAboutTitle] = useState(
-    initialData.contentPages.find((p) => p.slug === "about")?.title ?? "About Lifepartner24",
-  );
-  const [aboutBody, setAboutBody] = useState(
-    initialData.contentPages.find((p) => p.slug === "about")?.bodyMd ?? "",
-  );
-  const [aboutStatus, setAboutStatus] = useState<"draft" | "published">(
-    (initialData.contentPages.find((p) => p.slug === "about")?.status as "draft" | "published") ??
-      "draft",
-  );
-
   // Success story editor
   const [storyTitle, setStoryTitle] = useState("");
   const [storySummary, setStorySummary] = useState("");
   const [storyConsentRef, setStoryConsentRef] = useState("");
   const [storyPublished, setStoryPublished] = useState(false);
-
-  // FAQ editor
-  const [faqCategory, setFaqCategory] = useState("general");
-  const [faqQuestion, setFaqQuestion] = useState("");
-  const [faqAnswer, setFaqAnswer] = useState("");
-  const [faqPublished, setFaqPublished] = useState(true);
 
   // Admin password change
   const [currentPassword, setCurrentPassword] = useState("");
@@ -97,31 +79,6 @@ export function AdminSettingsClient({
     }
   };
 
-  const upsertAbout = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await apiRequest("/api/admin/overview", {
-        method: "POST",
-        csrfToken,
-        body: {
-          action: "upsert_content",
-          slug: "about",
-          locale: "en",
-          title: aboutTitle,
-          bodyMd: aboutBody,
-          status: aboutStatus,
-        },
-      });
-      await reloadAdmin();
-      pushToast("About page saved.", "success");
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Could not save content.", "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const upsertStory = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -144,32 +101,6 @@ export function AdminSettingsClient({
       pushToast("Success story saved.", "success");
     } catch (err) {
       pushToast(err instanceof Error ? err.message : "Could not save story.", "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const upsertFaq = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await apiRequest("/api/admin/overview", {
-        method: "POST",
-        csrfToken,
-        body: {
-          action: "upsert_faq",
-          category: faqCategory,
-          question: faqQuestion,
-          answerMd: faqAnswer,
-          published: faqPublished,
-        },
-      });
-      setFaqQuestion("");
-      setFaqAnswer("");
-      await reloadAdmin();
-      pushToast("FAQ item saved.", "success");
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Could not save FAQ.", "error");
     } finally {
       setBusy(false);
     }
@@ -213,24 +144,20 @@ export function AdminSettingsClient({
 
   return (
     <div className="space-y-6">
-      <header className="lp-card p-6 sm:p-8">
-        <p className="lp-eyebrow">Site &amp; Content Configuration</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-          Platform Settings &amp; Content
-        </h1>
-        <p className="mt-1 text-sm text-[#69686A]">
-          Manage public membership plans, About page, verified couple testimonials, FAQs, and
-          lookup directories.
-        </p>
+      <header className="space-y-4 border-b border-[var(--border-subtle)] pb-5">
+        <div>
+          <p className="lp-eyebrow">Configuration &amp; Security</p>
+          <h1 className="mt-1 !text-3xl">Platform Settings</h1>
+          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+            Manage membership plans, verified success stories, and administrator security.
+          </p>
+        </div>
 
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
           {(
             [
               ["plans", "Plans"],
-              ["content", "About Page"],
               ["stories", "Success Stories"],
-              ["faqs", "FAQs"],
-              ["lookups", `Lookups (${data.lookups.length})`],
               ["security", "Security & Password"],
             ] as Array<[SettingsTab, string]>
           ).map(([k, lbl]) => (
@@ -238,10 +165,10 @@ export function AdminSettingsClient({
               key={k}
               type="button"
               onClick={() => setTab(k)}
-              className={`rounded-full border px-4 py-2 text-xs font-medium ${
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
                 tab === k
-                  ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
-                  : "border-[#E6E1D3] bg-[#FFFFFF] text-[#69686A]"
+                  ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
               {lbl}
@@ -334,41 +261,6 @@ export function AdminSettingsClient({
         </div>
       ) : null}
 
-      {tab === "content" ? (
-        <form onSubmit={(e) => void upsertAbout(e)} className="lp-card space-y-3 p-6 text-xs">
-          <h2 className="font-display text-2xl font-semibold text-[#303039]">
-            About Page Content (/about)
-          </h2>
-          <input
-            type="text"
-            required
-            value={aboutTitle}
-            onChange={(e) => setAboutTitle(e.target.value)}
-            className="lp-input"
-          />
-          <textarea
-            required
-            rows={5}
-            value={aboutBody}
-            onChange={(e) => setAboutBody(e.target.value)}
-            className="lp-input"
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <select
-              value={aboutStatus}
-              onChange={(e) => setAboutStatus(e.target.value as "draft" | "published")}
-              className="lp-input max-w-xs"
-            >
-              <option value="draft">Draft (hidden)</option>
-              <option value="published">Published (public)</option>
-            </select>
-            <button type="submit" disabled={busy} className="lp-btn-primary px-5 py-2 text-xs">
-              Save About Page
-            </button>
-          </div>
-        </form>
-      ) : null}
-
       {tab === "stories" ? (
         <div className="grid gap-6 text-xs lg:grid-cols-2">
           <form onSubmit={(e) => void upsertStory(e)} className="lp-card space-y-3 p-6">
@@ -435,87 +327,6 @@ export function AdminSettingsClient({
             </ul>
           </section>
         </div>
-      ) : null}
-
-      {tab === "faqs" ? (
-        <div className="grid gap-6 text-xs lg:grid-cols-2">
-          <form onSubmit={(e) => void upsertFaq(e)} className="lp-card space-y-3 p-6">
-            <h2 className="font-display text-2xl font-semibold text-[#303039]">Add FAQ Item</h2>
-            <input
-              type="text"
-              required
-              placeholder="Category (e.g., general, privacy, verification)"
-              value={faqCategory}
-              onChange={(e) => setFaqCategory(e.target.value)}
-              className="lp-input"
-            />
-            <input
-              type="text"
-              required
-              minLength={5}
-              placeholder="Question"
-              value={faqQuestion}
-              onChange={(e) => setFaqQuestion(e.target.value)}
-              className="lp-input"
-            />
-            <textarea
-              required
-              minLength={5}
-              rows={4}
-              placeholder="Answer"
-              value={faqAnswer}
-              onChange={(e) => setFaqAnswer(e.target.value)}
-              className="lp-input"
-            />
-            <label className="flex items-center gap-2 text-[#303039]">
-              <input
-                type="checkbox"
-                checked={faqPublished}
-                onChange={(e) => setFaqPublished(e.target.checked)}
-                className="h-4 w-4 accent-[#ED3982]"
-              />
-              <span>Publish on /faq</span>
-            </label>
-            <button type="submit" disabled={busy} className="lp-btn-primary px-5 py-2 text-xs">
-              Save FAQ
-            </button>
-          </form>
-
-          <section className="lp-card p-6">
-            <h2 className="font-display text-2xl font-semibold text-[#303039]">
-              Configured FAQs ({data.faqs.length})
-            </h2>
-            <ul className="mt-3 space-y-2.5">
-              {data.faqs.map((f) => (
-                <li key={f.id} className="rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-3.5">
-                  <p className="font-semibold text-[#303039]">{f.question}</p>
-                  <p className="mt-1 text-[#69686A]">
-                    {f.category} · {f.published ? "Published" : "Hidden"}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
-      ) : null}
-
-      {tab === "lookups" ? (
-        <section className="lp-card p-6 text-xs">
-          <h2 className="font-display text-2xl font-semibold text-[#303039]">
-            Active Lookups ({data.lookups.length})
-          </h2>
-          <p className="mt-1 text-[#69686A]">
-            Managed community, state, city, education, and mother-tongue lists.
-          </p>
-          <div className="mt-4 grid gap-2 sm:grid-cols-3">
-            {data.lookups.slice(0, 45).map((item) => (
-              <div key={item.id} className="rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-3">
-                <span className="font-mono text-[10px] text-[#8E7735]">{item.listKey}</span>
-                <p className="font-semibold text-[#303039]">{item.labelEn}</p>
-              </div>
-            ))}
-          </div>
-        </section>
       ) : null}
 
       {tab === "security" ? (

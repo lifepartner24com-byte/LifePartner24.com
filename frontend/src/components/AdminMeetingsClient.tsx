@@ -48,11 +48,9 @@ export function AdminMeetingsClient({
 
   return (
     <div className="space-y-6">
-      <header className="lp-card p-6 sm:p-8">
+      <header className="border-b border-[var(--border-subtle)] pb-5">
         <p className="lp-eyebrow">Family Meetings</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-          Meetings &amp; Outcomes
-        </h1>
+        <h1 className="mt-1 !text-3xl">Meetings &amp; Outcomes</h1>
       </header>
 
       {items.length === 0 ? (
@@ -61,28 +59,28 @@ export function AdminMeetingsClient({
           description="Meetings arranged from consented introductions appear here."
         />
       ) : (
-        <div className="space-y-4">
+        <div className="grid gap-4 md:grid-cols-2">
           {items.map((m) => (
-            <section key={m.id} className="lp-card p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <section key={m.id} className="lp-card flex flex-col justify-between p-5">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-[#303039]">
-                    {m.mode} · {formatIstDateTime(m.scheduledAt)}
+                  <p className="text-sm font-semibold capitalize text-[var(--ink-primary)]">
+                    {m.mode.replaceAll("_", " ")} · {formatIstDateTime(m.scheduledAt)}
                   </p>
                   {m.locationNote ? (
-                    <p className="mt-0.5 text-xs text-[#69686A]">{m.locationNote}</p>
+                    <p className="mt-1 text-xs text-[var(--ink-secondary)]">{m.locationNote}</p>
                   ) : null}
                 </div>
                 <StatusBadge label={m.status} />
               </div>
 
               {m.status === "scheduled" ? (
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border-subtle)] pt-3.5">
                   <button
                     type="button"
                     disabled={busyId === m.id}
                     onClick={() => void recordOutcome(m.id, "proceeding", "proceeding")}
-                    className="rounded-full bg-[#2E7D4F] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                    className="lp-btn lp-btn-sm rounded-lg bg-[#2e7d4f] text-white hover:bg-[#256640] disabled:opacity-50"
                   >
                     Both Proceeding (Close Matched)
                   </button>
@@ -90,14 +88,14 @@ export function AdminMeetingsClient({
                     type="button"
                     disabled={busyId === m.id}
                     onClick={() => void recordOutcome(m.id, "not_proceeding", "undecided")}
-                    className="lp-btn-quiet px-4 py-1.5 text-xs"
+                    className="lp-btn lp-btn-quiet lp-btn-sm"
                   >
-                    Not Proceeding (Return to Suggestions)
+                    Not Proceeding
                   </button>
                 </div>
               ) : (
-                <p className="mt-2 text-xs text-[#69686A]">
-                  Outcome: A={m.aOutcome ?? "—"}, B={m.bOutcome ?? "—"}
+                <p className="mt-3 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--ink-muted)]">
+                  Outcome: A={m.aOutcome ?? "—"} · B={m.bOutcome ?? "—"}
                 </p>
               )}
             </section>

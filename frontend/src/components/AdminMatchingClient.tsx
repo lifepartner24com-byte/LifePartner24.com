@@ -40,19 +40,17 @@ export function AdminMatchingClient({
 
   return (
     <div className="space-y-6">
-      <header className="lp-card flex flex-wrap items-center justify-between gap-3 p-6 sm:p-8">
+      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end">
         <div>
           <p className="lp-eyebrow">Compatibility Ranking</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-            Match Candidates
-          </h1>
-          <p className="mt-1 text-sm text-[#69686A]">
+          <h1 className="mt-1 !text-3xl">Match Candidates</h1>
+          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
             Deterministic two-way compatibility scoring across verified profiles.
           </p>
         </div>
         <Link
           href={`/admin/cases/${encodeURIComponent(caseId)}`}
-          className="lp-btn-quiet px-4 py-2 text-xs"
+          className="lp-btn lp-btn-quiet lp-btn-sm shrink-0"
         >
           Back to Case
         </Link>
@@ -71,15 +69,15 @@ export function AdminMatchingClient({
               className="lp-card flex flex-col justify-between p-5"
             >
               <div>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-[#69686A]">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-xs font-medium text-[var(--ink-secondary)]">
                     Profile {c.candidateProfileId.slice(0, 10)}
                   </span>
-                  <span className="rounded-full border border-[#DED1A3] bg-[#F1EFE4] px-3 py-0.5 text-xs font-semibold text-[#8E7735]">
+                  <span className="rounded-lg border border-[var(--accent-gold-light)] bg-[var(--accent-gold-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-gold-text)] tabular-nums">
                     Score {c.mutualScore}/100
                   </span>
                 </div>
-                <p className="mt-2 text-xs text-[#69686A]">
+                <p className="mt-2.5 text-xs leading-relaxed text-[var(--ink-muted)]">
                   A→B {c.aToBScore} · B→A {c.bToAScore} · Age {c.breakdown.age} · Community{" "}
                   {c.breakdown.community} · Location {c.breakdown.location} · Education{" "}
                   {c.breakdown.education}
@@ -89,7 +87,7 @@ export function AdminMatchingClient({
                 type="button"
                 disabled={busyId === c.candidateProfileId}
                 onClick={() => void approve(c.candidateProfileId)}
-                className="lp-btn-primary mt-4 px-4 py-2 text-xs"
+                className="lp-btn lp-btn-primary lp-btn-sm mt-4 w-full"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Approve &amp; Send Suggestion</span>

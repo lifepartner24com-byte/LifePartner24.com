@@ -67,25 +67,27 @@ export function AdminQueueClient({
 
   return (
     <div className="space-y-6">
-      <div className="lp-card flex flex-wrap items-center justify-between gap-3 p-6 sm:p-8">
+      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end">
         <div>
           <p className="lp-eyebrow">Verification &amp; Lifecycle</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-            Case Queues
-          </h1>
-          <p className="mt-1 text-sm text-[#69686A]">
+          <h1 className="mt-1 !text-3xl">Case Queues</h1>
+          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
             Pick up new Stage 1 intakes, overdue verification callbacks, and Stage 2 reviews.
           </p>
         </div>
         {data.openAlertsCount > 0 ? (
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#DED1A3] bg-[#F1EFE4] px-4 py-2 text-xs font-semibold text-[#8E7735]">
-            <AlertTriangle className="h-4 w-4 text-[#C6B16D]" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--accent-gold-light)] bg-[var(--accent-gold-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-gold-text)]">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{data.openAlertsCount} open alert(s)</span>
           </div>
         ) : null}
-      </div>
+      </header>
 
-      <div role="tablist" aria-label="Case queue tabs" className="flex flex-wrap gap-2">
+      <div
+        role="tablist"
+        aria-label="Case queue tabs"
+        className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+      >
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -94,10 +96,10 @@ export function AdminQueueClient({
             aria-selected={data.tab === t.key}
             disabled={loadingTab === t.key}
             onClick={() => void switchTab(t.key)}
-            className={`rounded-full border px-4 py-2 text-xs font-medium transition ${
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
               data.tab === t.key
-                ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
-                : "border-[#E6E1D3] bg-[#FAF9F1] text-[#69686A] hover:text-[#303039]"
+                ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
             {loadingTab === t.key ? "Loading..." : t.label}
@@ -114,7 +116,7 @@ export function AdminQueueClient({
         <div className="lp-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E6E1D3] bg-[#F1EFE4] text-[#303039]">
+              <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)]">
                 <tr>
                   <th scope="col" className="px-4 py-3 font-semibold">
                     Ref Code
@@ -131,77 +133,82 @@ export function AdminQueueClient({
                   <th scope="col" className="px-4 py-3 font-semibold">
                     SLA / Callback
                   </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
+                  <th scope="col" className="px-4 py-3 text-right font-semibold">
                     Actions
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E6E1D3]">
+              <tbody className="divide-y divide-[var(--border-subtle)]">
                 {data.items.map((row) => (
                   <tr
                     key={row.caseId}
-                    className={row.isOverdueCallback ? "bg-[#FBF3E0]/50" : undefined}
+                    className={`align-middle transition-colors hover:bg-[var(--bg-surface-subtle)]/35 ${
+                      row.isOverdueCallback ? "bg-[#fbf3e0]/50" : ""
+                    }`}
                   >
-                    <td className="px-4 py-3.5 font-mono font-semibold text-[#303039]">
+                    <td className="px-4 py-3 font-mono font-semibold whitespace-nowrap text-[var(--ink-primary)]">
                       {row.refCode}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <p className="font-semibold text-[#303039]">{row.subjectName}</p>
-                      <p className="text-[#69686A]">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-[var(--ink-primary)]">{row.subjectName}</p>
+                      <p className="text-[var(--ink-muted)]">
                         {row.relationship} · {row.gender} · ···{row.phoneLast4}
                       </p>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <StatusBadge label={row.state} />
                     </td>
-                    <td className="px-4 py-3.5">
-                      <span className="text-[#303039]">{row.callAttempts} attempt(s)</span>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="text-[var(--ink-primary)]">{row.callAttempts} attempt(s)</span>
                       {row.lastCallOutcome ? (
-                        <p className="text-[#69686A]">Last: {row.lastCallOutcome}</p>
+                        <p className="text-[var(--ink-muted)]">Last: {row.lastCallOutcome}</p>
                       ) : null}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3 whitespace-nowrap tabular-nums">
                       {row.nextCallbackAt ? (
                         <p
                           className={
                             row.isOverdueCallback
-                              ? "font-semibold text-[#B43C3C]"
-                              : "text-[#303039]"
+                              ? "font-semibold text-[var(--status-danger)]"
+                              : "text-[var(--ink-primary)]"
                           }
                         >
                           CB: {formatIstDateTime(row.nextCallbackAt)}
                           {row.isOverdueCallback ? " (Overdue)" : ""}
                         </p>
                       ) : (
-                        <span className="text-[#69686A]">
+                        <span className="text-[var(--ink-muted)]">
                           SLA: {formatIstDateTime(row.slaDueAt)}
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex flex-wrap gap-2">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1.5">
                         {data.tab === "new" ||
                         (!row.assignedDeskId && !row.assignedMatchmakerId) ? (
                           <button
                             type="button"
                             disabled={busyCaseId === row.caseId}
                             onClick={() => void selfAssign(row.caseId)}
-                            className="inline-flex items-center gap-1 rounded-full border border-[#DED1A3] bg-[#F1EFE4] px-3 py-1 font-medium text-[#303039] hover:border-[#C6B16D] disabled:opacity-50"
+                            className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[30px] !px-2.5 !text-[11px]"
                           >
-                            <UserCheck className="h-3.5 w-3.5 text-[#8E7735]" aria-hidden="true" />
+                            <UserCheck
+                              className="h-3.5 w-3.5 text-[var(--accent-gold-text)]"
+                              aria-hidden="true"
+                            />
                             <span>Assign</span>
                           </button>
                         ) : null}
                         <Link
                           href={`/admin/cases/${encodeURIComponent(row.caseId)}`}
-                          className="lp-btn-primary px-3 py-1 text-xs"
+                          className="lp-btn lp-btn-primary lp-btn-sm !min-h-[30px] !px-3 !text-[11px]"
                         >
                           Open Case
                         </Link>
                         {["Active", "MatchSuggested", "MemberInterested"].includes(row.state) ? (
                           <Link
                             href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
-                            className="lp-btn-quiet px-3 py-1 text-xs"
+                            className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[30px] !px-2.5 !text-[11px]"
                           >
                             Match
                           </Link>

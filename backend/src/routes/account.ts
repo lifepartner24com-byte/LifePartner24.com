@@ -11,6 +11,7 @@ import {
   confirmEmailVerificationToken,
   createMemberPrivacyRequest,
   deleteIntakeDraft,
+  deleteMemberPhoto,
   deleteOwnAccountCompletely,
   downloadMemberDataExport,
   getLatestIntakeDraft,
@@ -417,6 +418,20 @@ accountRouter.put("/api/account/profiles/:id/biodata", async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     return handleApiError(res, err, "Unable to save Stage 2 biodata");
+  }
+});
+
+accountRouter.delete("/api/account/profiles/:id/photos/:photoId", async (req, res) => {
+  try {
+    const { principal } = await requireMemberPrincipal(req, { checkCsrf: true });
+    const result = await deleteMemberPhoto(principal, {
+      profileId: req.params.id,
+      photoId: req.params.photoId,
+    });
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleApiError(res, err, "Unable to delete photo");
   }
 });
 

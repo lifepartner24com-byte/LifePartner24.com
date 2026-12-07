@@ -64,23 +64,23 @@ export function AdminEnquiriesClient({
 
   return (
     <div className="space-y-6">
-      <header className="lp-card p-6 sm:p-8">
-        <p className="lp-eyebrow">Inbound Submissions</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
-          Event Enquiries &amp; Contact Messages
-        </h1>
-        <p className="mt-1 text-sm text-[#69686A]">
-          All enquiries are encrypted at rest and decrypted only inside the administrator console.
-        </p>
+      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end">
+        <div>
+          <p className="lp-eyebrow">Inbound Submissions</p>
+          <h1 className="mt-1 !text-3xl">Event Enquiries &amp; Messages</h1>
+          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+            Encrypted at rest and decrypted only inside the administrator console.
+          </p>
+        </div>
 
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
           <button
             type="button"
             onClick={() => setTab("enquiries")}
-            className={`rounded-full border px-4 py-2 text-xs font-medium ${
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
               tab === "enquiries"
-                ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
-                : "border-[#E6E1D3] bg-[#FFFFFF] text-[#69686A]"
+                ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
             Event Enquiries ({enquiries.length})
@@ -88,10 +88,10 @@ export function AdminEnquiriesClient({
           <button
             type="button"
             onClick={() => setTab("messages")}
-            className={`rounded-full border px-4 py-2 text-xs font-medium ${
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
               tab === "messages"
-                ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
-                : "border-[#E6E1D3] bg-[#FFFFFF] text-[#69686A]"
+                ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
             Contact Messages ({messages.length})
@@ -105,38 +105,42 @@ export function AdminEnquiriesClient({
           description="Submitted enquiries and contact requests will appear here for follow-up."
         />
       ) : (
-        <div className="space-y-4">
+        <div className="grid gap-4 lg:grid-cols-2">
           {activeItems.map((item) => (
-            <section key={item.id} className="lp-card p-6">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-xl font-semibold text-[#303039]">{item.name}</h2>
-                  <p className="mt-0.5 text-xs text-[#69686A]">
-                    {item.phone} {item.email ? `· ${item.email}` : ""} ·{" "}
-                    {formatIstDateTime(item.createdAt)}
-                  </p>
-                  <p className="mt-1 text-xs font-medium text-[#8E7735]">
-                    {item.subjectLabel} {item.metaLabel ? `(${item.metaLabel})` : ""}
-                  </p>
+            <section key={item.id} className="lp-card flex flex-col justify-between p-5">
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="font-display text-xl font-semibold text-[var(--ink-primary)]">
+                      {item.name}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+                      {item.phone} {item.email ? `· ${item.email}` : ""} ·{" "}
+                      {formatIstDateTime(item.createdAt)}
+                    </p>
+                    <p className="mt-1.5 text-xs font-medium text-[var(--accent-gold-text)]">
+                      {item.subjectLabel} {item.metaLabel ? `(${item.metaLabel})` : ""}
+                    </p>
+                  </div>
+                  <StatusBadge label={item.status} />
                 </div>
-                <StatusBadge label={item.status} />
+
+                <p className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]/70 p-3.5 text-sm leading-relaxed text-[var(--ink-primary)]">
+                  {item.message}
+                </p>
               </div>
 
-              <p className="mt-3 rounded-xl border border-[#E6E1D3] bg-[#F1EFE4] p-3.5 text-sm text-[#303039]">
-                {item.message}
-              </p>
-
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-3.5">
                 {(["contacted", "quoted", "won", "lost", "closed"] as const).map((st) => (
                   <button
                     key={st}
                     type="button"
                     disabled={busyId === item.id || item.status === st}
                     onClick={() => void updateLead(tab, item.id, st)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-medium capitalize transition ${
+                    className={`rounded-lg border px-3 py-1 text-xs font-medium capitalize transition ${
                       item.status === st
-                        ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
-                        : "border-[#E6E1D3] bg-[#FFFFFF] text-[#69686A] hover:border-[#C6B16D] hover:text-[#303039]"
+                        ? "border-[var(--accent-gold)] bg-[var(--accent-gold-soft)] text-[var(--ink-primary)]"
+                        : "border-[var(--border-subtle)] bg-white text-[var(--ink-secondary)] hover:border-[var(--accent-gold)] hover:text-[var(--ink-primary)]"
                     } disabled:opacity-50`}
                   >
                     {st}

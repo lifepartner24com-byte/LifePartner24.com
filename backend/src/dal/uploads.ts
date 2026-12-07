@@ -4,6 +4,7 @@ import { getCollections } from "@/db/collections";
 import type { AvScanner } from "@/services/avScanner";
 import { generateId } from "@/services/crypto";
 import {
+  deleteStoredFile,
   hammingDistanceBands,
   processDocumentPdfUpload,
   processPhotoUpload,
@@ -554,4 +555,86 @@ export async function authorizeAndReadProtectedFile(
     { filesDir: input.filesDir, gridFs: input.gridFs ?? conn?.gridFs },
   );
   return { bytes, contentType: "image/webp" };
+}
+
+export async function deleteMemberPhoto(
+  principal: MemberPrincipal,
+  input: {
+    profileId: string;
+    photoId: string;
+    filesDir?: string;
+    gridFs?: GridFSBucket;
+    db?: Db;
+  },
+): Promise<{ deleted: true }> {
+  if (principal.kind !== "member") {
+    throw new ForbiddenError("Member authentication required");
+  }
+  const conn = input.db && (input.filesDir || input.gridFs) ? null : await getDbConnection();
+  const db = input.db ?? conn!.db;
+  const cols = getCollections(db);
+
+  const profileRow = await cols.profiles.findOne({
+    id: input.profileId,
+    accountId: principal.accountId,
+    deletedAt: null,
+  });
+  if (!profileRow) throw new NotFoundError("Profile not found");
+
+  const photo = await cols.photos.findOne({
+    id: input.photoId,
+    profileId: input.profileId,
+    deletedAt: null,
+  });
+  if (!photo) throw new NotFoundError("Photo not found");
+
+  const fileKeys = new Set<string>([photo.fileKey]);
+  try {
+    const variants = JSON.parse(photo.variants) as Record<string, { fileKey?: string }>;
+    for (const v of Object.values(variants)) {
+      if (v?.fileKey) fileKeys.add(v.fileKey);
+    }
+  } catch {
+    // ignore malformed variants JSON
+  }
+
+  await withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    await Promise.all([
+      txCols.photoHashBands.deleteMany({ photoId: input.photoId }),
+      txCols.photos.deleteOne({ id: input.photoId, profileId: input.profileId }),
+    ]);
+
+    if (photo.isPrimary === 1) {
+      const nextPhoto = await txCols.photos
+        .find({ profileId: input.profileId, deletedAt: null }, { sort: { sortOrder: 1 }, limit: 1 })
+        .next();
+      if (nextPhoto) {
+        await txCols.photos.updateOne({ id: nextPhoto.id }, { $set: { isPrimary: 1 } });
+      }
+    }
+
+    await writeAuditInTx(principal, txDb, {
+      action: "photo.deleted",
+      entityType: "photo",
+      entityId: input.photoId,
+      caseId: profileRow.currentCaseId ?? null,
+      outcome: "success",
+      metadata: { profileId: input.profileId },
+    });
+  }, db);
+
+  const storageOpts = {
+    filesDir: input.filesDir,
+    gridFs: input.gridFs ?? conn?.gridFs,
+  };
+  for (const key of fileKeys) {
+    try {
+      await deleteStoredFile(key, storageOpts);
+    } catch {
+      // Best-effort blob cleanup after DB transaction succeeded
+    }
+  }
+
+  return { deleted: true };
 }

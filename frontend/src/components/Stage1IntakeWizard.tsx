@@ -531,9 +531,39 @@ export function Stage1IntakeWizard({
               </p>
             </div>
 
-            <p className="text-sm font-semibold text-[#303039]">
-              Required Declarations Before Verification Call
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-[#303039]">
+                Required Declarations Before Verification Call
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const allSelected =
+                    form.declarationsAccepted.authorised &&
+                    form.declarationsAccepted.adultKnows &&
+                    form.declarationsAccepted.privacyNotice &&
+                    form.declarationsAccepted.offsitePaymentUnderstood;
+                  const next = !allSelected;
+                  setForm({
+                    ...form,
+                    declarationsAccepted: {
+                      authorised: next,
+                      adultKnows: next,
+                      privacyNotice: next,
+                      offsitePaymentUnderstood: next,
+                    },
+                  });
+                }}
+                className="lp-btn-quiet px-3 py-1 text-xs"
+              >
+                {form.declarationsAccepted.authorised &&
+                form.declarationsAccepted.adultKnows &&
+                form.declarationsAccepted.privacyNotice &&
+                form.declarationsAccepted.offsitePaymentUnderstood
+                  ? "Deselect All"
+                  : "Select All"}
+              </button>
+            </div>
 
             {[
               {
