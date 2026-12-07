@@ -21,7 +21,8 @@
   /* Accents */
   --accent-gold: #c6b16d;
   --accent-gold-light: #ded1a3;
-  --accent-gold-text: #7d6a2c; /* gold darkened to meet AA contrast on ivory */
+  --accent-gold-text: #7d6a2c;
+  /* gold darkened to meet AA contrast on ivory */
   --accent-gold-soft: #f3edd6;
   --accent-pink: #ed3982;
   --accent-pink-hover: #d82c72;
@@ -69,7 +70,10 @@
     overflow: hidden;
   }
 
-  h1, h2, h3, .font-display {
+  h1,
+  h2,
+  h3,
+  .font-display {
     font-family: var(--font-serif);
     color: var(--ink-primary);
     overflow-wrap: anywhere;
@@ -93,11 +97,16 @@
     line-height: 1.3;
   }
 
-  input, select, textarea, progress {
+  input,
+  select,
+  textarea,
+  progress {
     accent-color: var(--accent-pink);
   }
 
-  input:user-invalid, select:user-invalid, textarea:user-invalid {
+  input:user-invalid,
+  select:user-invalid,
+  textarea:user-invalid {
     border-color: var(--status-danger);
   }
 
@@ -141,8 +150,11 @@
     max-width: 1200px;
     padding-inline: 1.25rem;
   }
+
   @media (min-width: 640px) {
-    .lp-container { padding-inline: 2rem; }
+    .lp-container {
+      padding-inline: 2rem;
+    }
   }
 
   .lp-eyebrow {
@@ -176,10 +188,15 @@
     transition: background-color 160ms var(--ease-calm), border-color 160ms var(--ease-calm), color 160ms var(--ease-calm);
     cursor: pointer;
   }
+
   .lp-btn:disabled,
   .lp-btn-primary:disabled,
   .lp-btn-secondary:disabled,
-  .lp-btn-quiet:disabled { opacity: 0.55; cursor: not-allowed; }
+  .lp-btn-quiet:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
   .lp-btn-primary,
   .lp-btn-secondary,
   .lp-btn-quiet {
@@ -192,16 +209,52 @@
     cursor: pointer;
     transition: background-color 160ms var(--ease-calm), border-color 160ms var(--ease-calm), color 160ms var(--ease-calm);
   }
-  .lp-btn-primary { background-color: var(--accent-pink); color: var(--white); border: 1px solid var(--accent-pink); }
-  .lp-btn-primary:hover:not(:disabled) { background-color: var(--accent-pink-hover); border-color: var(--accent-pink-hover); }
-  .lp-btn-secondary { background-color: transparent; color: var(--ink-primary); border: 1px solid var(--accent-gold); }
-  .lp-btn-secondary:hover:not(:disabled) { background-color: var(--accent-gold-soft); }
-  .lp-btn-quiet { background-color: var(--bg-surface-subtle); color: var(--ink-primary); border: 1px solid var(--border-subtle); }
-  .lp-btn-quiet:hover:not(:disabled) { border-color: var(--accent-gold); }
-  .lp-btn-sm { min-height: 40px; padding: 0.45rem 1.1rem; font-size: 0.85rem; }
+
+  .lp-btn-primary {
+    background-color: var(--accent-pink);
+    color: var(--white);
+    border: 1px solid var(--accent-pink);
+  }
+
+  .lp-btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-pink-hover);
+    border-color: var(--accent-pink-hover);
+  }
+
+  .lp-btn-secondary {
+    background-color: transparent;
+    color: var(--ink-primary);
+    border: 1px solid var(--accent-gold);
+  }
+
+  .lp-btn-secondary:hover:not(:disabled) {
+    background-color: var(--accent-gold-soft);
+  }
+
+  .lp-btn-quiet {
+    background-color: var(--bg-surface-subtle);
+    color: var(--ink-primary);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .lp-btn-quiet:hover:not(:disabled) {
+    border-color: var(--accent-gold);
+  }
+
+  .lp-btn-sm {
+    min-height: 40px;
+    padding: 0.45rem 1.1rem;
+    font-size: 0.85rem;
+  }
 
   /* Forms */
-  .lp-label { display: block; font-size: 0.875rem; font-weight: 500; color: var(--ink-primary); }
+  .lp-label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--ink-primary);
+  }
+
   .lp-input {
     margin-top: 0.375rem;
     width: 100%;
@@ -214,10 +267,26 @@
     color: var(--ink-primary);
     transition: border-color 160ms var(--ease-calm);
   }
-  textarea.lp-input { min-height: 7rem; resize: vertical; }
-  .lp-input::placeholder { color: #8d8c8f; }
-  .lp-input:hover { border-color: var(--accent-gold-light); }
-  .lp-input:focus { border-color: var(--accent-gold); outline: none; box-shadow: 0 0 0 3px rgba(198, 177, 109, 0.25); }
+
+  textarea.lp-input {
+    min-height: 7rem;
+    resize: vertical;
+  }
+
+  .lp-input::placeholder {
+    color: #8d8c8f;
+  }
+
+  .lp-input:hover {
+    border-color: var(--accent-gold-light);
+  }
+
+  .lp-input:focus {
+    border-color: var(--accent-gold);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(198, 177, 109, 0.25);
+  }
+
   .lp-alert-error {
     border: 1px solid rgba(153, 27, 27, 0.35);
     background-color: #fdf2f2;
@@ -240,27 +309,86 @@
 .watermark-tile {
   pointer-events: none;
   user-select: none;
-  background-image: repeating-linear-gradient(
-    -30deg,
-    transparent,
-    transparent 90px,
-    rgba(198, 177, 109, 0.08) 90px,
-    rgba(198, 177, 109, 0.08) 92px
-  );
+  background-image: repeating-linear-gradient(-30deg,
+      transparent,
+      transparent 90px,
+      rgba(198, 177, 109, 0.08) 90px,
+      rgba(198, 177, 109, 0.08) 92px);
 }
 
 @keyframes lp-progress-sweep {
-  0% { transform: translateX(-60%) scaleX(0.4); }
-  50% { transform: translateX(15%) scaleX(0.7); }
-  100% { transform: translateX(100%) scaleX(0.35); }
+  0% {
+    transform: translateX(-60%) scaleX(0.4);
+  }
+
+  50% {
+    transform: translateX(15%) scaleX(0.7);
+  }
+
+  100% {
+    transform: translateX(100%) scaleX(0.35);
+  }
 }
 
 .animate-route-bar {
   animation: lp-progress-sweep 900ms var(--ease-calm) infinite;
 }
 
+@keyframes lp-text-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+main .lp-eyebrow {
+  animation: lp-text-reveal 650ms var(--ease-calm) 40ms both;
+}
+
+main h1,
+main h2,
+main h3 {
+  animation: lp-text-reveal 700ms var(--ease-calm) 100ms both;
+}
+
+main p {
+  animation: lp-text-reveal 750ms var(--ease-calm) 160ms both;
+}
+
+main > section,
+main .lp-card {
+  animation: lp-text-reveal 650ms var(--ease-calm) both;
+}
+
+main > section:nth-of-type(1) { animation-delay: 0ms; }
+main > section:nth-of-type(2) { animation-delay: 90ms; }
+main > section:nth-of-type(3) { animation-delay: 180ms; }
+main > section:nth-of-type(4) { animation-delay: 270ms; }
+main > section:nth-of-type(5) { animation-delay: 360ms; }
+main > section:nth-of-type(6) { animation-delay: 450ms; }
+
+[role="dialog"] > * {
+  animation: lp-fade-in 220ms var(--ease-calm) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

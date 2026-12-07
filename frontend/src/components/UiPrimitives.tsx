@@ -40,22 +40,6 @@ export function StatusBadge({ label }: { label: string }) {
   );
 }
 
-export function SkeletonCard({ lines = 3 }: { lines?: number }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="lp-card animate-pulse p-6"
-    >
-      <div className="h-5 w-1/3 rounded bg-[var(--bg-surface-subtle)]" />
-      <div className="mt-4 space-y-2.5">
-        {Array.from({ length: lines }).map((_, idx) => (
-          <div key={idx} className="h-3.5 w-full rounded bg-[var(--bg-surface-subtle)]" />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function EmptyStateCard({
   title,
   description,
