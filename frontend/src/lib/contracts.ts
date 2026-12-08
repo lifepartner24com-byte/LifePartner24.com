@@ -435,6 +435,10 @@ export interface StaffIntroductionItem {
   bProfileId: string;
   aCaseId: string;
   bCaseId: string;
+  aName?: string | null;
+  aRefCode?: string | null;
+  bName?: string | null;
+  bRefCode?: string | null;
   state: string;
   aConsentId: string | null;
   bConsentId: string | null;

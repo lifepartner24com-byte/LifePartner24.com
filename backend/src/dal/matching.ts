@@ -867,6 +867,39 @@ export async function scheduleMeeting(
       ]);
     }
 
+    const whenStr = new Intl.DateTimeFormat("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Kolkata",
+    }).format(new Date(input.scheduledAt));
+    const modeLabel =
+      input.mode === "office"
+        ? "Matrimonial Office"
+        : input.mode === "other_venue"
+          ? "Family Venue"
+          : input.mode === "video"
+            ? "Video Call"
+            : "Phone Call";
+    const noteText = input.locationNote?.trim() ? ` (${input.locationNote.trim()})` : "";
+    const msg = `Mutual Acceptance Office Visit scheduled for ${whenStr} via ${modeLabel}${noteText}.`;
+
+    await Promise.all([
+      enqueueNotificationInTx(principal, txDb, {
+        accountId: caseA.accountId,
+        templateKey: "stage2_unlocked",
+        channel: "in_app",
+        vars: { ref: msg },
+        now,
+      }),
+      enqueueNotificationInTx(principal, txDb, {
+        accountId: caseB.accountId,
+        templateKey: "stage2_unlocked",
+        channel: "in_app",
+        vars: { ref: msg },
+        now,
+      }),
+    ]);
+
     return { meetingId };
   }, db);
 }

@@ -215,10 +215,10 @@ export async function listFindMatchesForMember(
     }),
     cols.suggestions.findAll({
       $or: [
-        { profileId: myProfile.id, sentBy: { $in: [null, "__member_request__"] } },
+        { profileId: myProfile.id, actionType: { $in: ["like", "accept"] } },
         { candidateProfileId: myProfile.id, status: "mutual_acceptance" },
       ],
-    }),
+    } as never),
     cols.suggestions.findAll({
       candidateProfileId: myProfile.id,
       status: { $in: ["notified", "pending", "mutual_acceptance"] },
@@ -302,23 +302,35 @@ export async function submitMemberMatchRequest(
     });
     if (!targetProfile) throw new NotFoundError("Target profile is not available");
 
+    const existingMutual = await txCols.suggestions.findOne({
+      status: "mutual_acceptance",
+      $or: [
+        { profileId: caseRow.profileId, candidateProfileId: input.targetProfileId },
+        { profileId: input.targetProfileId, candidateProfileId: caseRow.profileId },
+      ],
+    });
+    if (existingMutual) {
+      return { requestId: existingMutual.id, status: "mutual_acceptance" };
+    }
+
     const existing = await txCols.suggestions.findOne({
       profileId: caseRow.profileId,
       candidateProfileId: input.targetProfileId,
     });
     if (existing) {
+      const nextStatus = existing.status === "rejected" ? "requested" : existing.status;
       await txCols.suggestions.updateOne(
         { id: existing.id },
         {
           $set: {
             actionType: input.actionType,
-            status: existing.status === "rejected" ? "requested" : existing.status,
+            status: nextStatus,
             memberResponse: input.actionType,
             memberRespondedAt: now,
           },
         },
       );
-      return { requestId: existing.id, status: existing.status };
+      return { requestId: existing.id, status: nextStatus };
     }
 
     const reqId = generateId();

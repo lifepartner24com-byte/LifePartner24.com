@@ -530,18 +530,41 @@ export async function listStaffIntroductionsQueue(
     },
   );
 
-  if (isAll) return rows;
-  const visibleCases = await cols.cases.findAll(
-    {
-      $or: [
-        { assignedDeskId: principal.staffId },
-        { assignedMatchmakerId: principal.staffId },
-      ],
-    },
-    { projection: { id: 1 } },
-  );
-  const visibleIds = new Set(visibleCases.map((c) => c.id));
-  return rows.filter((r) => visibleIds.has(r.aCaseId) || visibleIds.has(r.bCaseId));
+  let filtered = rows;
+  if (!isAll) {
+    const visibleCases = await cols.cases.findAll(
+      {
+        $or: [
+          { assignedDeskId: principal.staffId },
+          { assignedMatchmakerId: principal.staffId },
+        ],
+      },
+      { projection: { id: 1 } },
+    );
+    const visibleIds = new Set(visibleCases.map((c) => c.id));
+    filtered = rows.filter((r) => visibleIds.has(r.aCaseId) || visibleIds.has(r.bCaseId));
+  }
+
+  const pIds = Array.from(new Set(filtered.flatMap((r) => [r.aProfileId, r.bProfileId])));
+  const cIds = Array.from(new Set(filtered.flatMap((r) => [r.aCaseId, r.bCaseId])));
+  const [pDocs, cDocs] = await Promise.all([
+    pIds.length > 0
+      ? cols.profiles.findAll({ id: { $in: pIds } }, { projection: { id: 1, subjectName: 1 } })
+      : Promise.resolve([]),
+    cIds.length > 0
+      ? cols.cases.findAll({ id: { $in: cIds } }, { projection: { id: 1, refCode: 1 } })
+      : Promise.resolve([]),
+  ]);
+  const pMap = new Map(pDocs.map((p) => [p.id, p.subjectName]));
+  const cMap = new Map(cDocs.map((c) => [c.id, c.refCode]));
+
+  return filtered.map((r) => ({
+    ...r,
+    aName: pMap.get(r.aProfileId) ?? "Member A",
+    aRefCode: cMap.get(r.aCaseId) ?? r.aCaseId.slice(0, 8),
+    bName: pMap.get(r.bProfileId) ?? "Member B",
+    bRefCode: cMap.get(r.bCaseId) ?? r.bCaseId.slice(0, 8),
+  }));
 }
 
 export async function listStaffMeetingsQueue(

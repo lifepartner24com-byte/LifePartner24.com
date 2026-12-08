@@ -389,11 +389,7 @@ export function MemberSuggestionsClient({
                           <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[#fdf2f6] px-2.5 py-1.5 text-[11px] font-semibold text-[#d82c72]">
                             <Heart className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                             <span>
-                              {sent.status === "notified"
-                                ? "Interest Forwarded"
-                                : sent.status === "rejected"
-                                  ? "Declined"
-                                  : "Interest Sent"}
+                              {sent.status === "rejected" ? "Declined" : "Requested Match"}
                             </span>
                           </span>
                         )
