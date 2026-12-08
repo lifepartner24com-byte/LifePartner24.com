@@ -182,7 +182,17 @@ export function MemberDashboardClient({
             const currentIdx = resolveMilestoneIndex(p.caseState);
             const canEditStage2 =
               p.caseState &&
-              ["Stage2Open", "Stage2Received", "UnderReview", "Active"].includes(p.caseState);
+              [
+                "Stage2Open",
+                "Stage2Received",
+                "UnderReview",
+                "Active",
+                "MatchSuggested",
+                "MemberInterested",
+                "CounterpartyFlagged",
+                "BothConsented",
+                "MeetingScheduled",
+              ].includes(p.caseState);
             const isClosed = p.caseState === "Closed" || !p.caseState;
 
             return (

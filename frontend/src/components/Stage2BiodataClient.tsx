@@ -101,9 +101,43 @@ export function Stage2BiodataClient({
   const [uploadState, setUploadState] = useState<{ label: string; pct: number } | null>(null);
   const activeXhrRef = useRef<XMLHttpRequest | null>(null);
   const [busy, setBusy] = useState(false);
+  const [requestingUnlock, setRequestingUnlock] = useState(false);
+  const [unlockRequested, setUnlockRequested] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletedPhotoIds, setDeletedPhotoIds] = useState<Set<string>>(() => new Set());
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
+
+  const isVerifiedLocked = [
+    "Active",
+    "MatchSuggested",
+    "MemberInterested",
+    "CounterpartyFlagged",
+    "BothConsented",
+    "MeetingScheduled",
+  ].includes(detail.caseInfo?.state ?? "");
+
+  const lockIfFilled = (initialVal: string | number | null | undefined) =>
+    isVerifiedLocked &&
+    initialVal !== null &&
+    initialVal !== undefined &&
+    String(initialVal).trim() !== "";
+
+  const requestUnlock = async () => {
+    setRequestingUnlock(true);
+    try {
+      await apiRequest(`/api/account/profiles/${detail.profile.id}/request-unlock`, {
+        method: "POST",
+        csrfToken,
+        body: { reason: "Member requested to edit verified biodata fields" },
+      });
+      setUnlockRequested(true);
+      pushToast("Edit unlock request sent to Admin.", "success");
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Could not send request.", "error");
+    } finally {
+      setRequestingUnlock(false);
+    }
+  };
 
   const visiblePhotos = detail.photos.filter((ph) => !deletedPhotoIds.has(ph.id));
 
@@ -334,7 +368,25 @@ export function Stage2BiodataClient({
         </div>
       </header>
 
-      {detail.profile.identityLocked ? (
+      {isVerifiedLocked ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent-gold)]/50 bg-[var(--accent-gold-soft)]/50 px-4 py-3 text-xs text-[var(--ink-primary)]">
+          <div className="flex items-start gap-2.5">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-gold-text)]" aria-hidden="true" />
+            <span>
+              <strong>Verified fields are locked.</strong> Any field already filled and approved by
+              Admin is locked; blank fields can still be completed and saved below.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={requestingUnlock || unlockRequested}
+            onClick={() => void requestUnlock()}
+            className="lp-btn lp-btn-secondary lp-btn-sm !min-h-[34px] !px-3 !text-xs"
+          >
+            {unlockRequested ? "Unlock Requested" : requestingUnlock ? "Sending..." : "Request Admin Unlock"}
+          </button>
+        </div>
+      ) : detail.profile.identityLocked ? (
         <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-4 py-3 text-xs text-[var(--ink-secondary)]">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-gold-text)]" aria-hidden="true" />
           <span>
@@ -371,9 +423,10 @@ export function Stage2BiodataClient({
                     Display Name
                     <input
                       type="text"
+                      disabled={lockIfFilled(detail.biodata?.fullName)}
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                     />
                   </label>
                   <label className="lp-label">
@@ -382,17 +435,19 @@ export function Stage2BiodataClient({
                       type="number"
                       min={120}
                       max={230}
+                      disabled={lockIfFilled(detail.profile.heightCm)}
                       value={heightCm}
                       onChange={(e) => setHeightCm(e.target.value)}
-                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                     />
                   </label>
                   <label className="lp-label">
                     Diet
                     <select
+                      disabled={lockIfFilled(detail.profile.diet)}
                       value={diet}
                       onChange={(e) => setDiet(e.target.value)}
-                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                     >
                       <option value="veg">Vegetarian</option>
                       <option value="non_veg">Non-Vegetarian</option>
@@ -405,9 +460,10 @@ export function Stage2BiodataClient({
                   <label className="lp-label">
                     Mother Tongue
                     <select
+                      disabled={lockIfFilled(detail.profile.motherTongueId)}
                       value={motherTongueId}
                       onChange={(e) => setMotherTongueId(e.target.value)}
-                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                     >
                       {(lookups.mother_tongue ?? []).map((m) => (
                         <option key={m.id} value={m.id}>
@@ -420,18 +476,20 @@ export function Stage2BiodataClient({
                     Education
                     <input
                       type="text"
+                      disabled={lockIfFilled(detail.profile.educationSummary)}
                       value={educationSummary}
                       onChange={(e) => setEducationSummary(e.target.value)}
-                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                     />
                   </label>
                   <label className="lp-label">
                     Occupation / Role
                     <input
                       type="text"
+                      disabled={lockIfFilled(detail.profile.occupationSummary)}
                       value={occupationSummary}
                       onChange={(e) => setOccupationSummary(e.target.value)}
-                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                     />
                   </label>
 
@@ -503,10 +561,11 @@ export function Stage2BiodataClient({
                     Current City
                     <input
                       type="text"
+                      disabled={lockIfFilled(detail.biodata?.currentCity)}
                       value={currentCity}
                       onChange={(e) => setCurrentCity(e.target.value)}
                       placeholder="e.g., Hyderabad"
-                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                     />
                   </label>
                   <label className="lp-label">
@@ -522,10 +581,11 @@ export function Stage2BiodataClient({
                     Annual Income (optional)
                     <input
                       type="text"
+                      disabled={lockIfFilled(detail.biodata?.annualIncome)}
                       value={annualIncome}
                       onChange={(e) => setAnnualIncome(e.target.value)}
                       placeholder="e.g., 14 LPA"
-                      className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                      className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                     />
                   </label>
                 </div>
@@ -539,46 +599,51 @@ export function Stage2BiodataClient({
                       College / University
                       <input
                         type="text"
+                        disabled={lockIfFilled(detail.biodata?.institution)}
                         value={institution}
                         onChange={(e) => setInstitution(e.target.value)}
-                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                       />
                     </label>
                     <label className="lp-label">
                       Year of Passing
                       <input
                         type="text"
+                        disabled={lockIfFilled(detail.biodata?.yearOfPassing)}
                         value={yearOfPassing}
                         onChange={(e) => setYearOfPassing(e.target.value)}
                         placeholder="e.g., 2021"
-                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                       />
                     </label>
                     <label className="lp-label">
                       Work City
                       <input
                         type="text"
+                        disabled={lockIfFilled(detail.biodata?.workCity)}
                         value={workCity}
                         onChange={(e) => setWorkCity(e.target.value)}
-                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                       />
                     </label>
                     <label className="lp-label">
                       Designation
                       <input
                         type="text"
+                        disabled={lockIfFilled(detail.biodata?.designation)}
                         value={designation}
                         onChange={(e) => setDesignation(e.target.value)}
-                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                       />
                     </label>
                     <label className="lp-label">
                       Employer / Company
                       <input
                         type="text"
+                        disabled={lockIfFilled(detail.biodata?.employer)}
                         value={employer}
                         onChange={(e) => setEmployer(e.target.value)}
-                        className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                        className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                       />
                     </label>
                     <label className="lp-label">
@@ -609,55 +674,61 @@ export function Stage2BiodataClient({
                         Father&apos;s Name
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.family?.fatherName)}
                           value={fatherName}
                           onChange={(e) => setFatherName(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                       <label className="lp-label">
                         Father&apos;s Occupation
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.family?.fatherOccupation)}
                           value={fatherOccupation}
                           onChange={(e) => setFatherOccupation(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                       <label className="lp-label">
                         Mother&apos;s Name
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.family?.motherName)}
                           value={motherName}
                           onChange={(e) => setMotherName(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                       <label className="lp-label">
                         Mother&apos;s Occupation
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.family?.motherOccupation)}
                           value={motherOccupation}
                           onChange={(e) => setMotherOccupation(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                       <label className="lp-label">
                         Siblings (count &amp; status)
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.family?.siblings)}
                           value={siblings}
                           onChange={(e) => setSiblings(e.target.value)}
                           placeholder="e.g., 1 Sister (Married)"
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                       <label className="lp-label">
                         Native Place
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.family?.nativePlace)}
                           value={nativePlace}
                           onChange={(e) => setNativePlace(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                     </div>
@@ -667,37 +738,41 @@ export function Stage2BiodataClient({
                         Personality
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.family?.personality)}
                           value={personality}
                           onChange={(e) => setPersonality(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                       <label className="lp-label">
                         Lifestyle
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.family?.lifestyle)}
                           value={lifestyle}
                           onChange={(e) => setLifestyle(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                       <label className="lp-label">
                         Hobbies
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.hobbies)}
                           value={hobbies}
                           onChange={(e) => setHobbies(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                       <label className="lp-label">
                         Family Values
                         <input
                           type="text"
+                          disabled={lockIfFilled(detail.biodata?.family?.familyValues)}
                           value={familyValues}
                           onChange={(e) => setFamilyValues(e.target.value)}
                           placeholder="Traditional / Moderate"
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                     </div>
@@ -718,18 +793,20 @@ export function Stage2BiodataClient({
                         Phone / WhatsApp Number
                         <input
                           type="tel"
+                          disabled={lockIfFilled(detail.biodata?.familyContactPhone)}
                           value={familyContactPhone}
                           onChange={(e) => setFamilyContactPhone(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                       <label className="lp-label">
                         Contact Email ID
                         <input
                           type="email"
+                          disabled={lockIfFilled(detail.biodata?.family?.contactEmail)}
                           value={contactEmail}
                           onChange={(e) => setContactEmail(e.target.value)}
-                          className="lp-input !min-h-[40px] !py-1.5 text-sm"
+                          className="lp-input !min-h-[40px] !py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-[var(--bg-surface-subtle)] disabled:opacity-75"
                         />
                       </label>
                     </div>
@@ -914,7 +991,10 @@ export function Stage2BiodataClient({
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border-subtle)] pt-4">
             <button type="submit" disabled={busy} className="lp-btn lp-btn-secondary lp-btn-sm">
-              <BusyButtonContent busy={busy} idleLabel="Save Draft" />
+              <BusyButtonContent
+                busy={busy}
+                idleLabel={isVerifiedLocked ? "Save Blank Fields" : "Save Draft"}
+              />
             </button>
 
             {detail.caseInfo?.state === "Stage2Open" ? (

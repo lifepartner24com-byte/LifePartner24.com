@@ -23,6 +23,7 @@ import {
   listMemberSuggestions,
   markMemberNotificationRead,
   requestAccountEmailVerification,
+  requestBiodataEditUnlock,
   requestCaseCallback,
   respondToIncomingMatchRequest,
   respondToSuggestion,
@@ -430,6 +431,18 @@ accountRouter.put("/api/account/profiles/:id/biodata", async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     return handleApiError(res, err, "Unable to save Stage 2 biodata");
+  }
+});
+
+accountRouter.post("/api/account/profiles/:id/request-unlock", async (req, res) => {
+  try {
+    const { principal } = await requireMemberPrincipal(req, { checkCsrf: true });
+    const reason = typeof req.body?.reason === "string" ? req.body.reason : null;
+    const result = await requestBiodataEditUnlock(principal, req.params.id, reason);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(201).json(result);
+  } catch (err) {
+    return handleApiError(res, err, "Unable to request biodata unlock");
   }
 });
 

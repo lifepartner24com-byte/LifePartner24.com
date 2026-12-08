@@ -51,6 +51,20 @@ const STAGE2_EDITABLE_STATES = new Set([
   "Stage2Received",
   "UnderReview",
   "Active",
+  "MatchSuggested",
+  "MemberInterested",
+  "CounterpartyFlagged",
+  "BothConsented",
+  "MeetingScheduled",
+]);
+
+const VERIFIED_LOCK_STATES = new Set([
+  "Active",
+  "MatchSuggested",
+  "MemberInterested",
+  "CounterpartyFlagged",
+  "BothConsented",
+  "MeetingScheduled",
 ]);
 
 const DEFAULT_VISIBILITY_GROUPS = [
@@ -729,116 +743,166 @@ export async function saveStage2Biodata(
       throw new ValidationError("Partner age range must be between 18 and 85 (min <= max).");
     }
 
-    if (caseRow.state === "Active") {
-      stagedForReview = true;
-      const diffPayload = JSON.stringify({
-        submittedAt: now,
-        changes: {
-          heightCm: input.heightCm ?? null,
-          diet: input.diet ?? null,
-          smoke: input.smoke ?? null,
-          drink: input.drink ?? null,
-          religionId: effectiveReligionId,
-          casteId: effectiveCasteId ?? null,
-          denominationId: effectiveDenominationId ?? null,
-          communityOther: effectiveCommunityOther ?? null,
-          educationSummary: input.educationSummary ?? null,
-          occupationSummary: input.occupationSummary ?? null,
-          fullName: input.fullName ?? null,
-          designation: input.designation ?? null,
-          employer: input.employer ?? null,
-          annualIncome: input.annualIncome ?? null,
-          family: input.family ?? null,
-        },
-      });
-      await txCols.profileBiodata.updateOne(
-        { profileId },
-        {
-          $set: {
-            pendingChangesEnc: encryptField(
-              "profile_biodata",
-              "pending_changes_enc",
-              profileId,
-              diffPayload,
-            ),
-            updatedAt: now,
-          },
-        },
-      );
-    } else {
-      await txCols.profiles.updateOne(
-        { id: profileId },
-        {
-          $set: {
-            heightCm: input.heightCm ?? profileRow.heightCm,
-            diet: input.diet ?? profileRow.diet,
-            smoking: input.smoke ?? profileRow.smoking,
-            drinking: input.drink ?? profileRow.drinking,
-            motherTongueId: input.motherTongueId ?? profileRow.motherTongueId,
-            religionId: effectiveReligionId,
-            casteId: effectiveCasteId ?? null,
-            denominationId: effectiveDenominationId ?? null,
-            communityOther: effectiveCommunityOther?.trim() || null,
-            educationSummary: input.educationSummary ?? profileRow.educationSummary,
-            occupationSummary: input.occupationSummary ?? profileRow.occupationSummary,
-            updatedAt: now,
-          },
-        },
-      );
+    const existingBio = await txCols.profileBiodata.findOne({ profileId });
+    const isVerifiedLocked = VERIFIED_LOCK_STATES.has(caseRow.state);
 
-      const encOpt = (col: string, val: string | null | undefined) =>
-        val && val.trim().length > 0
-          ? encryptField("profile_biodata", col, profileId, val.trim())
-          : null;
+    const decryptExistingOpt = (col: string, buf: Buffer | null | undefined): string | null =>
+      buf ? decryptField("profile_biodata", col, profileId, asBuffer(buf)) : null;
 
-      const existingBio = await txCols.profileBiodata.findOne({ profileId });
-      await txCols.profileBiodata.updateOne(
-        { profileId },
-        {
-          $set: {
-            _id: profileId,
-            profileId,
-            fullName: input.fullName?.trim() || null,
-            weightKg: input.weightKg ?? null,
-            complexion: input.complexion?.trim() || null,
-            bodyType: input.bodyType?.trim() || null,
-            disabilityNoteEnc: encOpt("disability_note_enc", input.disabilityNote),
-            languagesKnown: input.languagesKnown ? JSON.stringify(input.languagesKnown) : null,
-            childrenCount: input.childrenCount ?? null,
-            hobbies: input.hobbies?.trim() || null,
-            birthTimePlaceEnc: encOpt("birth_time_place_enc", input.birthTimePlace),
-            gotraEnc: encOpt("gotra_enc", input.gotra),
-            nakshatraEnc: encOpt("nakshatra_enc", input.nakshatra),
-            rashiEnc: encOpt("rashi_enc", input.rashi),
-            doshamEnc: encOpt("dosham_enc", input.dosham),
-            churchDiocese: input.churchDiocese?.trim() || null,
-            highestQualificationId: input.highestQualificationId || null,
-            institution: input.institution?.trim() || null,
-            yearOfPassing: input.yearOfPassing?.trim() || null,
-            currentCity: input.currentCity?.trim() || null,
-            workCity: input.workCity?.trim() || null,
-            additionalQualifications: input.additionalQualifications?.trim() || null,
-            designation: input.designation?.trim() || null,
-            employer: input.employer?.trim() || null,
-            employmentType: input.employmentType || null,
-            workCityId: input.workCityId || null,
-            annualIncomeEnc: encOpt("annual_income_enc", input.annualIncome),
-            familyEnc: hasFamilyData
-              ? encryptField("profile_biodata", "family_enc", profileId, JSON.stringify(input.family))
-              : null,
-            familyContactPhoneEnc: encOpt("family_contact_phone_enc", input.familyContactPhone),
-            alternatePhoneEnc: encOpt("alternate_phone_enc", input.alternatePhone),
-            addressEnc: encOpt("address_enc", input.address),
-            submittedAt: input.submitForReview ? now : (existingBio?.submittedAt ?? null),
-            reviewedAt: existingBio?.reviewedAt ?? null,
-            reviewedBy: existingBio?.reviewedBy ?? null,
-            pendingChangesEnc: existingBio?.pendingChangesEnc ?? null,
-            updatedAt: now,
-          },
-        },
-        { upsert: true },
-      );
+    let existingFamily: Record<string, string> = {};
+    const existingFamilyStr = decryptExistingOpt("family_enc", existingBio?.familyEnc);
+    if (existingFamilyStr) {
+      try {
+        existingFamily = JSON.parse(existingFamilyStr) as Record<string, string>;
+      } catch {
+        existingFamily = {};
+      }
     }
+
+    const keepStr = (existing: string | null | undefined, incoming: string | null | undefined) => {
+      if (isVerifiedLocked && existing && existing.trim().length > 0) return existing.trim();
+      return incoming?.trim() || null;
+    };
+    const keepNum = (existing: number | null | undefined, incoming: number | null | undefined) => {
+      if (isVerifiedLocked && existing !== null && existing !== undefined) return existing;
+      return incoming ?? existing ?? null;
+    };
+
+    const existingBioExt = existingBio as
+      | (typeof existingBio & {
+          yearOfPassing?: string | null;
+          currentCity?: string | null;
+          workCity?: string | null;
+        })
+      | null;
+
+    const mergedFamily: Record<string, string> = {};
+    const incomingFam = (input.family ?? {}) as Record<string, string | undefined>;
+    const allFamKeys = new Set([
+      ...Object.keys(existingFamily),
+      ...Object.keys(incomingFam),
+    ]);
+    for (const k of allFamKeys) {
+      const kept = keepStr(existingFamily[k], incomingFam[k]);
+      if (kept) mergedFamily[k] = kept;
+    }
+    const hasMergedFamily = Object.keys(mergedFamily).length > 0;
+
+    await txCols.profiles.updateOne(
+      { id: profileId },
+      {
+        $set: {
+          heightCm: keepNum(profileRow.heightCm, input.heightCm),
+          diet: keepStr(profileRow.diet, input.diet),
+          smoking: keepStr(profileRow.smoking, input.smoke),
+          drinking: keepStr(profileRow.drinking, input.drink),
+          motherTongueId: keepStr(profileRow.motherTongueId, input.motherTongueId),
+          religionId: isVerifiedLocked && profileRow.religionId ? profileRow.religionId : effectiveReligionId,
+          casteId: keepStr(profileRow.casteId, effectiveCasteId),
+          denominationId: keepStr(profileRow.denominationId, effectiveDenominationId),
+          communityOther: keepStr(profileRow.communityOther, effectiveCommunityOther),
+          educationSummary: keepStr(profileRow.educationSummary, input.educationSummary),
+          occupationSummary: keepStr(profileRow.occupationSummary, input.occupationSummary),
+          updatedAt: now,
+        },
+      },
+    );
+
+    const encOpt = (col: string, val: string | null | undefined) =>
+      val && val.trim().length > 0
+        ? encryptField("profile_biodata", col, profileId, val.trim())
+        : null;
+
+    await txCols.profileBiodata.updateOne(
+      { profileId },
+      {
+        $set: {
+          _id: profileId,
+          profileId,
+          fullName: keepStr(existingBio?.fullName, input.fullName),
+          weightKg: keepNum(existingBio?.weightKg, input.weightKg),
+          complexion: keepStr(existingBio?.complexion, input.complexion),
+          bodyType: keepStr(existingBio?.bodyType, input.bodyType),
+          disabilityNoteEnc: encOpt(
+            "disability_note_enc",
+            keepStr(decryptExistingOpt("disability_note_enc", existingBio?.disabilityNoteEnc), input.disabilityNote),
+          ),
+          languagesKnown:
+            isVerifiedLocked && existingBio?.languagesKnown
+              ? existingBio.languagesKnown
+              : input.languagesKnown
+                ? JSON.stringify(input.languagesKnown)
+                : null,
+          childrenCount: keepNum(existingBio?.childrenCount, input.childrenCount),
+          hobbies: keepStr(existingBio?.hobbies, input.hobbies),
+          birthTimePlaceEnc: encOpt(
+            "birth_time_place_enc",
+            keepStr(decryptExistingOpt("birth_time_place_enc", existingBio?.birthTimePlaceEnc), input.birthTimePlace),
+          ),
+          gotraEnc: encOpt(
+            "gotra_enc",
+            keepStr(decryptExistingOpt("gotra_enc", existingBio?.gotraEnc), input.gotra),
+          ),
+          nakshatraEnc: encOpt(
+            "nakshatra_enc",
+            keepStr(decryptExistingOpt("nakshatra_enc", existingBio?.nakshatraEnc), input.nakshatra),
+          ),
+          rashiEnc: encOpt(
+            "rashi_enc",
+            keepStr(decryptExistingOpt("rashi_enc", existingBio?.rashiEnc), input.rashi),
+          ),
+          doshamEnc: encOpt(
+            "dosham_enc",
+            keepStr(decryptExistingOpt("dosham_enc", existingBio?.doshamEnc), input.dosham),
+          ),
+          churchDiocese: keepStr(existingBio?.churchDiocese, input.churchDiocese),
+          highestQualificationId: keepStr(existingBio?.highestQualificationId, input.highestQualificationId),
+          institution: keepStr(existingBio?.institution, input.institution),
+          yearOfPassing: keepStr(existingBioExt?.yearOfPassing, input.yearOfPassing),
+          currentCity: keepStr(existingBioExt?.currentCity, input.currentCity),
+          workCity: keepStr(existingBioExt?.workCity, input.workCity),
+          additionalQualifications: keepStr(
+            existingBio?.additionalQualifications,
+            input.additionalQualifications,
+          ),
+          designation: keepStr(existingBio?.designation, input.designation),
+          employer: keepStr(existingBio?.employer, input.employer),
+          employmentType: keepStr(existingBio?.employmentType, input.employmentType),
+          workCityId: keepStr(existingBio?.workCityId, input.workCityId),
+          annualIncomeEnc: encOpt(
+            "annual_income_enc",
+            keepStr(decryptExistingOpt("annual_income_enc", existingBio?.annualIncomeEnc), input.annualIncome),
+          ),
+          familyEnc: hasMergedFamily
+            ? encryptField("profile_biodata", "family_enc", profileId, JSON.stringify(mergedFamily))
+            : null,
+          familyContactPhoneEnc: encOpt(
+            "family_contact_phone_enc",
+            keepStr(
+              decryptExistingOpt("family_contact_phone_enc", existingBio?.familyContactPhoneEnc),
+              input.familyContactPhone,
+            ),
+          ),
+          alternatePhoneEnc: encOpt(
+            "alternate_phone_enc",
+            keepStr(
+              decryptExistingOpt("alternate_phone_enc", existingBio?.alternatePhoneEnc),
+              input.alternatePhone,
+            ),
+          ),
+          addressEnc: encOpt(
+            "address_enc",
+            keepStr(decryptExistingOpt("address_enc", existingBio?.addressEnc), input.address),
+          ),
+          submittedAt: input.submitForReview ? now : (existingBio?.submittedAt ?? null),
+          reviewedAt: existingBio?.reviewedAt ?? null,
+          reviewedBy: existingBio?.reviewedBy ?? null,
+          pendingChangesEnc: existingBio?.pendingChangesEnc ?? null,
+          updatedAt: now,
+        },
+      },
+      { upsert: true },
+    );
 
     await txCols.partnerPreferences.updateOne(
       { profileId },
@@ -1063,6 +1127,51 @@ export async function listMemberNotifications(
       },
     },
   );
+}
+
+export async function requestBiodataEditUnlock(
+  principal: MemberPrincipal,
+  profileId: string,
+  reason?: string | null,
+  options: { db?: Db; now?: number } = {},
+): Promise<{ requested: true }> {
+  const db = options.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = options.now ?? Date.now();
+
+  const profileRow = await cols.profiles.findOne({
+    id: profileId,
+    accountId: principal.accountId,
+    deletedAt: null,
+  });
+  if (!profileRow) throw new NotFoundError("Profile not found");
+
+  return withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    const alertId = generateId();
+    await txCols.staffAlerts.insertOne({
+      _id: alertId,
+      id: alertId,
+      kind: "biodata_edit_request",
+      targetRole: "admin",
+      caseId: profileRow.currentCaseId ?? null,
+      staffUserId: null,
+      createdAt: now,
+      acknowledgedBy: null,
+      acknowledgedAt: null,
+    });
+
+    await writeAuditInTx(principal, txDb, {
+      action: "member.biodata_unlock_requested",
+      entityType: "profile",
+      entityId: profileId,
+      caseId: profileRow.currentCaseId,
+      outcome: "success",
+      metadata: { reason: reason?.trim().slice(0, 200) || "Member requested edit access" },
+    });
+
+    return { requested: true };
+  }, db);
 }
 
 export async function markAllMemberNotificationsRead(
