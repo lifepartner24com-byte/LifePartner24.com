@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Clock, Eye, Heart, Sparkles, X } from "lucide-react";
+import { Check, Clock, Eye, Heart, HeartHandshake, X } from "lucide-react";
 import type {
   FindMatchesPayload,
   MemberMatchRequestItem,
@@ -380,31 +380,33 @@ export function MemberSuggestionsClient({
                       </button>
 
                       {sent ? (
-                        <span className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[var(--accent-gold-soft)] px-2.5 py-1 text-[11px] font-semibold capitalize text-[var(--accent-gold-text)]">
-                          <Sparkles className="h-3 w-3" aria-hidden="true" />
-                          {sent.actionType} ({sent.status})
-                        </span>
+                        sent.status === "mutual_acceptance" ? (
+                          <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[#e8f5ee] px-2.5 py-1.5 text-[11px] font-semibold text-[#2e7d4f]">
+                            <HeartHandshake className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>You Have Been Matched!</span>
+                          </span>
+                        ) : (
+                          <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[#fdf2f6] px-2.5 py-1.5 text-[11px] font-semibold text-[#d82c72]">
+                            <Heart className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                            <span>
+                              {sent.status === "notified"
+                                ? "Interest Forwarded"
+                                : sent.status === "rejected"
+                                  ? "Declined"
+                                  : "Interest Sent"}
+                            </span>
+                          </span>
+                        )
                       ) : (
-                        <div className="ml-auto flex gap-1.5">
-                          <button
-                            type="button"
-                            disabled={busyId === p.profileId}
-                            onClick={() => void sendMatchAction(p.profileId, "like")}
-                            className="lp-btn lp-btn-secondary lp-btn-sm !min-h-[34px] !px-3 !text-xs"
-                          >
-                            <Heart className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Like</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === p.profileId}
-                            onClick={() => void sendMatchAction(p.profileId, "accept")}
-                            className="lp-btn lp-btn-primary lp-btn-sm !min-h-[34px] !px-3 !text-xs"
-                          >
-                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Accept</span>
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          disabled={busyId === p.profileId}
+                          onClick={() => void sendMatchAction(p.profileId, "like")}
+                          className="lp-btn lp-btn-primary lp-btn-sm ml-auto !min-h-[34px] !px-4 !text-xs"
+                        >
+                          <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Like</span>
+                        </button>
                       )}
                     </div>
                   </article>
@@ -580,6 +582,23 @@ export function MemberSuggestionsClient({
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
+
+            {((viewProfile.photoUrls && viewProfile.photoUrls.length > 0) || viewProfile.photoUrl) ? (
+              <div className="mt-4 flex flex-wrap gap-3">
+                {(viewProfile.photoUrls && viewProfile.photoUrls.length > 0
+                  ? viewProfile.photoUrls
+                  : [viewProfile.photoUrl!]
+                ).map((url, idx) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={`${viewProfile.profileId}-photo-${idx}`}
+                    src={url}
+                    alt={`${viewProfile.displayName} photo ${idx + 1}`}
+                    className="h-44 w-36 rounded-xl border border-[var(--border-subtle)] object-cover"
+                  />
+                ))}
+              </div>
+            ) : null}
 
             <div className="mt-4 grid gap-4 text-xs sm:grid-cols-2">
               <div>

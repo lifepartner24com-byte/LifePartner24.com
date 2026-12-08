@@ -1065,6 +1065,19 @@ export async function listMemberNotifications(
   );
 }
 
+export async function markAllMemberNotificationsRead(
+  principal: MemberPrincipal,
+  options: { db?: Db; now?: number } = {},
+): Promise<void> {
+  const db = options.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = options.now ?? Date.now();
+  await cols.notifications.updateMany(
+    { accountId: principal.accountId, channel: "in_app", readAt: null },
+    { $set: { readAt: now } },
+  );
+}
+
 export async function markMemberNotificationRead(
   principal: MemberPrincipal,
   notificationId: string,

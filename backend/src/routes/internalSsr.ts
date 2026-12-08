@@ -41,6 +41,7 @@ import {
   listStaffMeetingsQueue,
   lookupMemberSession,
   lookupStaffSession,
+  markAllMemberNotificationsRead,
   type StaffQueueTab,
 } from "@/dal";
 import { deriveCsrfToken } from "@/security/csrf";
@@ -187,6 +188,7 @@ internalSsrRouter.get("/api/internal/ssr/account/overview", async (req, res) => 
 internalSsrRouter.get("/api/internal/ssr/account/notifications", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
+    await markAllMemberNotificationsRead(principal);
     const [dashboard, items] = await Promise.all([
       getMemberDashboard(principal),
       listMemberNotifications(principal),

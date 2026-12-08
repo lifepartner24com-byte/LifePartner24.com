@@ -38,6 +38,7 @@ export interface PublicMatchProfileCard {
   siblings: string | null;
   nativePlace: string | null;
   photoUrl: string | null;
+  photoUrls: string[];
 }
 
 export interface MemberMatchRequestItem {
@@ -97,7 +98,7 @@ async function hydrateMatchCards(
     pIds.length > 0 ? cols.profileBiodata.findAll({ profileId: { $in: pIds } }) : Promise.resolve([]),
     pIds.length > 0
       ? cols.photos.findAll(
-          { profileId: { $in: pIds }, moderationStatus: "approved", deletedAt: null },
+          { profileId: { $in: pIds }, moderationStatus: { $ne: "rejected" }, deletedAt: null },
           { sort: { isPrimary: -1, sortOrder: 1 } },
         )
       : Promise.resolve([]),
@@ -110,11 +111,11 @@ async function hydrateMatchCards(
   const bioMap = new Map(biodataDocs.map((b) => [b.profileId, b]));
   const caseRefMap = new Map(caseDocs.map((c) => [c.id, c.refCode]));
   const lookupMap = new Map(lookupDocs.map((l) => [l.id, l.labelEn]));
-  const primaryPhotoMap = new Map<string, string>();
+  const photoIdsByProfile = new Map<string, string[]>();
   for (const ph of photoDocs) {
-    if (!primaryPhotoMap.has(ph.profileId)) {
-      primaryPhotoMap.set(ph.profileId, ph.id);
-    }
+    const arr = photoIdsByProfile.get(ph.profileId) ?? [];
+    arr.push(ph.id);
+    photoIdsByProfile.set(ph.profileId, arr);
   }
 
   const out = new Map<string, PublicMatchProfileCard>();
@@ -135,7 +136,10 @@ async function hydrateMatchCards(
       }
     }
 
-    const photoId = primaryPhotoMap.get(p.id);
+    const photoIds = photoIdsByProfile.get(p.id) ?? [];
+    const photoUrls = photoIds.map(
+      (pid) => signFileAccessUrl(pid, viewerSessionId, "webp", 600, now).url,
+    );
     const cityLabel =
       bio?.currentCity ||
       (p.cityId ? lookupMap.get(p.cityId) : null) ||
@@ -165,7 +169,8 @@ async function hydrateMatchCards(
       motherOccupation: familyJson.motherOccupation ?? null,
       siblings: familyJson.siblings ?? null,
       nativePlace: familyJson.nativePlace ?? null,
-      photoUrl: photoId ? signFileAccessUrl(photoId, viewerSessionId, "webp", 300, now).url : null,
+      photoUrl: photoUrls[0] ?? null,
+      photoUrls,
     });
   }
   return out;
@@ -209,8 +214,10 @@ export async function listFindMatchesForMember(
       id: { $ne: myProfile.id },
     }),
     cols.suggestions.findAll({
-      profileId: myProfile.id,
-      sentBy: { $in: [null, "__member_request__"] },
+      $or: [
+        { profileId: myProfile.id, sentBy: { $in: [null, "__member_request__"] } },
+        { candidateProfileId: myProfile.id, status: "mutual_acceptance" },
+      ],
     }),
     cols.suggestions.findAll({
       candidateProfileId: myProfile.id,
@@ -232,11 +239,12 @@ export async function listFindMatchesForMember(
   const sentRequests = outgoingDocs
     .map((d) => {
       const ext = d as typeof d & { actionType?: "like" | "accept" };
-      if (!ext.actionType) return null;
+      if (!ext.actionType && d.status !== "mutual_acceptance") return null;
+      const otherPid = d.profileId === myProfile.id ? d.candidateProfileId : d.profileId;
       return {
         requestId: d.id,
-        toProfileId: d.candidateProfileId,
-        actionType: ext.actionType,
+        toProfileId: otherPid,
+        actionType: ext.actionType ?? "like",
         status: d.status,
       };
     })

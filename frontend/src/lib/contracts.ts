@@ -301,6 +301,7 @@ export interface PublicMatchProfileCard {
   siblings: string | null;
   nativePlace: string | null;
   photoUrl: string | null;
+  photoUrls?: string[];
 }
 
 export interface MemberMatchRequestItem {
