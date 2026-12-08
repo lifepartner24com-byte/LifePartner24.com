@@ -20,6 +20,7 @@ import {
 import { writeAuditInTx } from "./audit";
 import { transitionCaseState } from "./cases";
 import { getLatestConsentStatus, recordConsent, type ConsentType } from "./consents";
+import { enqueueNotificationInTx } from "./notifications";
 import { consumeDurableRateLimit } from "./rateLimit";
 import {
   ConflictError,
@@ -1590,7 +1591,7 @@ export async function deleteOwnAccountCompletely(
   const caseIds = caseRows.map((c) => c.id);
   const privacyReqIds = privacyReqRows.map((r) => r.id);
 
-  const [photoRows, docRows, exportRows, introRows] = await Promise.all([
+  const [photoRows, docRows, exportRows, introRows, affectedSuggestions] = await Promise.all([
     profileIds.length > 0
       ? cols.photos.findAll(
           { profileId: { $in: profileIds } },
@@ -1612,13 +1613,36 @@ export async function deleteOwnAccountCompletely(
     profileIds.length > 0
       ? cols.introductions.findAll(
           { $or: [{ aProfileId: { $in: profileIds } }, { bProfileId: { $in: profileIds } }] },
-          { projection: { id: 1 } },
+          { projection: { id: 1, aProfileId: 1, bProfileId: 1, aCaseId: 1, bCaseId: 1 } },
+        )
+      : Promise.resolve([]),
+    profileIds.length > 0
+      ? cols.suggestions.findAll(
+          {
+            status: { $in: ["notified", "pending", "mutual_acceptance"] },
+            $or: [
+              { profileId: { $in: profileIds } },
+              { candidateProfileId: { $in: profileIds } },
+            ],
+          },
+          { projection: { id: 1, profileId: 1, candidateProfileId: 1, status: 1 } },
         )
       : Promise.resolve([]),
   ]);
 
   const photoIds = photoRows.map((p) => p.id);
   const introIds = introRows.map((i) => i.id);
+  const myProfileSet = new Set(profileIds);
+  const matchedOtherProfileIds = Array.from(
+    new Set([
+      ...introRows.flatMap((i) =>
+        [i.aProfileId, i.bProfileId].filter((pid) => !myProfileSet.has(pid)),
+      ),
+      ...affectedSuggestions
+        .filter((s) => s.status === "mutual_acceptance")
+        .flatMap((s) => [s.profileId, s.candidateProfileId].filter((pid) => !myProfileSet.has(pid))),
+    ]),
+  );
 
   const fileKeys = new Set<string>();
   for (const p of photoRows) {
@@ -1677,6 +1701,49 @@ export async function deleteOwnAccountCompletely(
     }
     if (introIds.length > 0) {
       await txCols.meetings.deleteMany({ introductionId: { $in: introIds } });
+    }
+
+    if (matchedOtherProfileIds.length > 0) {
+      const nowMs = Date.now();
+      const otherProfiles = await txCols.profiles.findAll({
+        id: { $in: matchedOtherProfileIds },
+        deletedAt: null,
+      });
+      const notifiedAccounts = new Set<string>();
+      for (const op of otherProfiles) {
+        if (!notifiedAccounts.has(op.accountId)) {
+          notifiedAccounts.add(op.accountId);
+          await enqueueNotificationInTx(principal, txDb, {
+            accountId: op.accountId,
+            templateKey: "stage2_unlocked",
+            channel: "in_app",
+            vars: {
+              ref: "A matched member has deleted their account, so that match was closed and your profile remains active in Find Matches.",
+            },
+            now: nowMs,
+          });
+        }
+        if (op.currentCaseId) {
+          const otherCase = await txCols.cases.findOne({ id: op.currentCaseId });
+          if (
+            otherCase &&
+            ["MatchSuggested", "MemberInterested", "CounterpartyFlagged", "BothConsented", "MeetingScheduled"].includes(
+              otherCase.state,
+            )
+          ) {
+            const remainingIntro = await txCols.introductions.findOne({
+              state: { $in: ["consented", "shared", "meeting"] },
+              $or: [{ aProfileId: op.id }, { bProfileId: op.id }],
+            });
+            if (!remainingIntro) {
+              await txCols.cases.updateOne(
+                { id: otherCase.id },
+                { $set: { state: "Active", version: otherCase.version + 1, updatedAt: nowMs } },
+              );
+            }
+          }
+        }
+      }
     }
     if (caseIds.length > 0) {
       await Promise.all([
