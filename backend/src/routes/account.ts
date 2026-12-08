@@ -512,7 +512,7 @@ accountRouter.patch("/api/account/settings", async (req, res) => {
 });
 
 const deleteAccountSchema = z.object({
-  currentPassword: z.string().min(1).max(128),
+  currentPassword: z.string().max(128).optional().default(""),
   confirmationText: z.string().min(1).max(20),
 });
 

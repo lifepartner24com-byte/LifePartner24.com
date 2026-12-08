@@ -17,8 +17,10 @@ export function MemberSettingsClient({
     email: string | null;
     phoneMasked: string;
     preferredLanguage: string;
+    hasPassword?: boolean;
   };
 }) {
+  const hasPassword = initialSummary.hasPassword ?? true;
   const { pushToast } = useAppShell();
   const [fullName, setFullName] = useState(initialSummary.fullName);
   const [preferredLanguage, setPreferredLanguage] = useState<"en" | "te" | "hi">(
@@ -168,85 +170,105 @@ export function MemberSettingsClient({
         </div>
       </form>
 
-      <form onSubmit={(e) => void changePassword(e)} className="lp-card space-y-4 p-6 sm:p-8">
-        <div className="flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
-          <h2 className="!text-xl">Change Password</h2>
-        </div>
-
-        {passwordError ? (
-          <div role="alert" className="lp-alert-error">
-            {passwordError}
+      {hasPassword ? (
+        <form onSubmit={(e) => void changePassword(e)} className="lp-card space-y-4 p-6 sm:p-8">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
+            <h2 className="!text-xl">Change Password</h2>
           </div>
-        ) : null}
 
-        <label className="lp-label">
-          Current Password *
-          <div className="relative mt-1.5">
-            <input
-              type={showPass ? "text" : "password"}
-              required
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="lp-input !mt-0 pr-11"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPass(!showPass)}
-              aria-label={showPass ? "Hide passwords" : "Show passwords"}
-              className="absolute top-2 right-2 rounded-lg p-2 text-[var(--ink-muted)]"
-            >
-              {showPass ? (
-                <EyeOff className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Eye className="h-4 w-4" aria-hidden="true" />
-              )}
+          {passwordError ? (
+            <div role="alert" className="lp-alert-error">
+              {passwordError}
+            </div>
+          ) : null}
+
+          <label className="lp-label">
+            Current Password *
+            <div className="relative mt-1.5">
+              <input
+                type={showPass ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="lp-input !mt-0 pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass(!showPass)}
+                aria-label={showPass ? "Hide passwords" : "Show passwords"}
+                className="absolute top-2 right-2 rounded-lg p-2 text-[var(--ink-muted)]"
+              >
+                {showPass ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </label>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="lp-label">
+              New Password *
+              <input
+                type={showPass ? "text" : "password"}
+                required
+                minLength={8}
+                maxLength={128}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="lp-input"
+              />
+            </label>
+            <label className="lp-label">
+              Confirm New Password *
+              <input
+                type={showPass ? "text" : "password"}
+                required
+                minLength={8}
+                maxLength={128}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="lp-input"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <button type="submit" disabled={savingPassword} className="lp-btn lp-btn-primary lp-btn-sm">
+              <BusyButtonContent busy={savingPassword} idleLabel="Update Password" />
             </button>
+            <Link
+              href="/account/sessions"
+              className="text-xs font-medium text-[var(--accent-gold-text)] underline underline-offset-4"
+            >
+              Manage active sessions
+            </Link>
           </div>
-        </label>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="lp-label">
-            New Password *
-            <input
-              type={showPass ? "text" : "password"}
-              required
-              minLength={8}
-              maxLength={128}
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="lp-input"
-            />
-          </label>
-          <label className="lp-label">
-            Confirm New Password *
-            <input
-              type={showPass ? "text" : "password"}
-              required
-              minLength={8}
-              maxLength={128}
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="lp-input"
-            />
-          </label>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <button type="submit" disabled={savingPassword} className="lp-btn lp-btn-primary lp-btn-sm">
-            <BusyButtonContent busy={savingPassword} idleLabel="Update Password" />
-          </button>
+        </form>
+      ) : (
+        <section className="lp-card flex flex-wrap items-center justify-between gap-3 p-6 sm:p-8">
+          <div className="flex items-center gap-2.5">
+            <KeyRound className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
+            <div>
+              <h2 className="!text-lg">Google Sign-In Active</h2>
+              <p className="text-xs text-[var(--ink-secondary)]">
+                Your account signs in with Google, so no password is required.
+              </p>
+            </div>
+          </div>
           <Link
             href="/account/sessions"
             className="text-xs font-medium text-[var(--accent-gold-text)] underline underline-offset-4"
           >
             Manage active sessions
           </Link>
-        </div>
-      </form>
+        </section>
+      )}
 
       <form
         onSubmit={(e) => void deleteAccount(e)}
@@ -269,17 +291,19 @@ export function MemberSettingsClient({
         ) : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="lp-label">
-            Current Password *
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={deletePassword}
-              onChange={(e) => setDeletePassword(e.target.value)}
-              className="lp-input"
-            />
-          </label>
+          {hasPassword ? (
+            <label className="lp-label">
+              Current Password *
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                className="lp-input"
+              />
+            </label>
+          ) : null}
           <label className="lp-label">
             Type DELETE to Confirm *
             <input

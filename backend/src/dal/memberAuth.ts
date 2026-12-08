@@ -707,6 +707,7 @@ export async function getOwnAccountSummary(
   phoneE164: string;
   emailVerifiedAt: number | null;
   preferredLanguage: string;
+  hasPassword: boolean;
 }> {
   const db = options.db ?? (await getDbConnection()).db;
   const cols = getCollections(db);
@@ -723,6 +724,7 @@ export async function getOwnAccountSummary(
     phoneE164: decryptField("accounts", "phone_enc", row.id, asBuffer(row.phoneEnc)),
     emailVerifiedAt: row.emailVerifiedAt ?? null,
     preferredLanguage: row.preferredLanguage,
+    hasPassword: Boolean(row.passwordHash),
   };
 }
 

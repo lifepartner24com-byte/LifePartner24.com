@@ -14,6 +14,7 @@ export default async function MemberSettingsPage() {
       email: string | null;
       phoneMasked: string;
       preferredLanguage: string;
+      hasPassword?: boolean;
     };
   };
   try {
@@ -37,6 +38,7 @@ export default async function MemberSettingsPage() {
           email: payload.summary.email,
           phoneMasked: payload.summary.phoneMasked,
           preferredLanguage: payload.summary.preferredLanguage,
+          hasPassword: payload.summary.hasPassword ?? true,
         }}
       />
     </MemberShell>
