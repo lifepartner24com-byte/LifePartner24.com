@@ -16,6 +16,16 @@ import {
 
 export type StaffQueueTab = "new" | "callbacks" | "my_cases" | "stage2_review";
 
+function decryptAdminPhone(
+  accountId: string,
+  phoneEnc: Buffer | null | undefined,
+  last4: string,
+): string {
+  if (last4 === "----" || !phoneEnc) return "Not set";
+  const dec = decryptField("accounts", "phone_enc", accountId, asBuffer(phoneEnc));
+  return dec.startsWith("pending-google-") ? "Not set" : dec;
+}
+
 export async function getStaffQueueOverview(
   principal: StaffPrincipal,
   input: { tab?: StaffQueueTab; limit?: number; now?: number; db?: Db } = {},
@@ -93,7 +103,7 @@ export async function getStaffQueueOverview(
     cols.profiles.findAll({ id: { $in: profileIds } }),
     cols.accounts.findAll(
       { id: { $in: accountIds } },
-      { projection: { id: 1, phoneLast4: 1 } },
+      { projection: { id: 1, phoneLast4: 1, phoneEnc: 1 } },
     ),
     cols.callLogs.findAll(
       { caseId: { $in: caseIds } },
@@ -141,6 +151,7 @@ export async function getStaffQueueOverview(
           relationship: p.relationship,
           gender: p.gender,
           phoneLast4: a.phoneLast4,
+          phoneE164: decryptAdminPhone(a.id, a.phoneEnc, a.phoneLast4),
           lastCallOutcome: lastCallMap.get(c.id) ?? null,
           hasListingConsent: listingConsentMap.get(p.id) ?? false,
           isOverdueCallback: c.nextCallbackAt !== null && c.nextCallbackAt <= now,
@@ -167,7 +178,7 @@ export async function getStaffCaseWorkspace(
     cols.profiles.findOne({ id: caseRow.profileId }),
     cols.accounts.findOne(
       { id: caseRow.accountId },
-      { projection: { id: 1, phoneLast4: 1 } },
+      { projection: { id: 1, phoneLast4: 1, phoneEnc: 1 } },
     ),
   ]);
   if (!profile || !account) throw new NotFoundError("Case not found");
@@ -257,6 +268,7 @@ export async function getStaffCaseWorkspace(
       educationSummary: profile.educationSummary,
       occupationSummary: profile.occupationSummary,
       phoneLast4: account.phoneLast4,
+      phoneE164: decryptAdminPhone(account.id, account.phoneEnc, account.phoneLast4),
     },
     capabilities: {
       canViewFullProfile,
@@ -1407,6 +1419,7 @@ export interface AdminUserProfileItem {
   fullName: string;
   email: string | null;
   phoneMasked: string;
+  phoneE164: string;
   accountStatus: string;
   accountCreatedAt: number;
   lastLoginAt: number | null;
@@ -1530,13 +1543,15 @@ export async function listAdminUsersAndProfiles(
     const email = a.emailEnc
       ? decryptField("accounts", "email_enc", a.id, asBuffer(a.emailEnc))
       : null;
+    const phoneE164 = decryptAdminPhone(a.id, a.phoneEnc, a.phoneLast4);
     const acctProfiles = profilesByAcct.get(a.id) ?? [];
     if (acctProfiles.length === 0) {
       hydrated.push({
         accountId: a.id,
         fullName: a.fullName,
         email,
-        phoneMasked: `•••• ${a.phoneLast4}`,
+        phoneMasked: phoneE164,
+        phoneE164,
         accountStatus: a.status,
         accountCreatedAt: a.createdAt,
         lastLoginAt: a.lastLoginAt,
@@ -1592,7 +1607,8 @@ export async function listAdminUsersAndProfiles(
           accountId: a.id,
           fullName: a.fullName,
           email,
-          phoneMasked: `•••• ${a.phoneLast4}`,
+          phoneMasked: phoneE164,
+          phoneE164,
           accountStatus: a.status,
           accountCreatedAt: a.createdAt,
           lastLoginAt: a.lastLoginAt,
@@ -1675,6 +1691,7 @@ export async function listAdminUsersAndProfiles(
       const hay = [
         item.fullName,
         item.email ?? "",
+        item.phoneE164,
         item.phoneMasked,
         item.subjectName ?? "",
         item.refCode ?? "",

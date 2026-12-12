@@ -129,7 +129,7 @@ export function AdminQueueClient({
                     <td className="px-4 py-3">
                       <p className="font-semibold text-[var(--ink-primary)]">{row.subjectName}</p>
                       <p className="text-[var(--ink-muted)]">
-                        {row.relationship} · {row.gender} · ···{row.phoneLast4}
+                        {row.relationship} · {row.gender} · {row.phoneE164 ?? `···${row.phoneLast4}`}
                       </p>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">

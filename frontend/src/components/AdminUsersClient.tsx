@@ -350,7 +350,7 @@ export function AdminUsersClient({
 
                       <td className="px-4 py-3 whitespace-nowrap">
                         <p className="font-medium text-[var(--ink-primary)] tabular-nums">
-                          {item.phoneMasked}
+                          {item.phoneE164 ?? item.phoneMasked}
                         </p>
                         <p className="mt-0.5 text-[11px] capitalize text-[var(--ink-muted)]">
                           {item.relationship ?? "—"}

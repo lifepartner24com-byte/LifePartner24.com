@@ -155,7 +155,8 @@ export function AdminCaseClient({
               {ws.caseInfo.refCode}
             </span>{" "}
             · {ws.profileSummary.relationship} · {ws.profileSummary.gender} ·{" "}
-            {ws.profileSummary.maritalStatus} · Phone ending ···{ws.profileSummary.phoneLast4}
+            {ws.profileSummary.maritalStatus} ·{" "}
+            {ws.profileSummary.phoneE164 ?? `Phone ending ···${ws.profileSummary.phoneLast4}`}
           </p>
         </div>
 

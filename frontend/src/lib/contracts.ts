@@ -251,6 +251,7 @@ export interface AdminUserProfileItem {
   fullName: string;
   email: string | null;
   phoneMasked: string;
+  phoneE164?: string;
   accountStatus: string;
   accountCreatedAt: number;
   lastLoginAt: number | null;
@@ -369,6 +370,7 @@ export interface StaffCaseWorkspace {
     educationSummary: string | null;
     occupationSummary: string | null;
     phoneLast4: string;
+    phoneE164?: string;
   };
   capabilities: {
     canViewFullProfile: boolean;
@@ -533,6 +535,7 @@ export interface StaffQueueOverview {
     relationship: string;
     gender: string;
     phoneLast4: string;
+    phoneE164?: string;
     lastCallOutcome: string | null;
     hasListingConsent: boolean;
     isOverdueCallback: boolean;
