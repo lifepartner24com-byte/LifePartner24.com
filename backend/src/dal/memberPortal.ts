@@ -104,6 +104,19 @@ export interface MemberDashboardSummary {
   needsPhone?: boolean;
 }
 
+export async function countUnreadMemberNotifications(
+  principal: MemberPrincipal,
+  options: { db?: Db } = {},
+): Promise<number> {
+  const db = options.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  return cols.notifications.countDocuments({
+    accountId: principal.accountId,
+    channel: "in_app",
+    readAt: null,
+  });
+}
+
 export async function getMemberDashboard(
   principal: MemberPrincipal,
   options: { db?: Db } = {},
@@ -111,7 +124,7 @@ export async function getMemberDashboard(
   const db = options.db ?? (await getDbConnection()).db;
   const cols = getCollections(db);
 
-  const [profileDocs, accountDoc] = await Promise.all([
+  const [profileDocs, accountDoc, unreadCount, accountCases, openCallbacks] = await Promise.all([
     cols.profiles.findAll(
       { accountId: principal.accountId, deletedAt: null },
       { sort: { updatedAt: -1 } },
@@ -120,14 +133,28 @@ export async function getMemberDashboard(
       { id: principal.accountId },
       { projection: { phoneLast4: 1 } },
     ),
+    cols.notifications.countDocuments({
+      accountId: principal.accountId,
+      channel: "in_app",
+      readAt: null,
+    }),
+    cols.cases.findAll(
+      { accountId: principal.accountId },
+      { projection: { id: 1 } },
+    ),
+    cols.callbackRequests.findAll(
+      { accountId: principal.accountId, handledAt: null },
+      { projection: { caseId: 1 } },
+    ),
   ]);
 
   const profileIds = profileDocs.map((p) => p.id);
   const caseIds = profileDocs
     .map((p) => p.currentCaseId)
     .filter((id): id is string => Boolean(id));
+  const allAcctCaseIds = accountCases.map((c) => c.id);
 
-  const [caseDocs, biodataDocs, prefDocs, photoDocs, unreadCount, accountCases, openCallbacks] =
+  const [caseDocs, biodataDocs, prefDocs, photoDocs, sentSugs] =
     await Promise.all([
       caseIds.length > 0 ? cols.cases.findAll({ id: { $in: caseIds } }) : Promise.resolve([]),
       profileIds.length > 0
@@ -148,19 +175,12 @@ export async function getMemberDashboard(
             { projection: { profileId: 1 } },
           )
         : Promise.resolve([]),
-      cols.notifications.countDocuments({
-        accountId: principal.accountId,
-        channel: "in_app",
-        readAt: null,
-      }),
-      cols.cases.findAll(
-        { accountId: principal.accountId },
-        { projection: { id: 1 } },
-      ),
-      cols.callbackRequests.findAll(
-        { accountId: principal.accountId, handledAt: null },
-        { projection: { caseId: 1 } },
-      ),
+      allAcctCaseIds.length > 0
+        ? cols.suggestions.findAll(
+            { caseId: { $in: allAcctCaseIds }, status: "sent" },
+            { projection: { caseId: 1 } },
+          )
+        : Promise.resolve([]),
     ]);
 
   const caseById = new Map(caseDocs.map((c) => [c.id, c]));
@@ -171,14 +191,6 @@ export async function getMemberDashboard(
     photoCountMap.set(ph.profileId, (photoCountMap.get(ph.profileId) ?? 0) + 1);
   }
 
-  const allAcctCaseIds = accountCases.map((c) => c.id);
-  const sentSugs =
-    allAcctCaseIds.length > 0
-      ? await cols.suggestions.findAll(
-          { caseId: { $in: allAcctCaseIds }, status: "sent" },
-          { projection: { caseId: 1 } },
-        )
-      : [];
   const suggMap = new Map<string, number>();
   for (const s of sentSugs) {
     suggMap.set(s.caseId, (suggMap.get(s.caseId) ?? 0) + 1);

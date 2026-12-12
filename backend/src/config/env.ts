@@ -63,6 +63,8 @@ const envSchema = z
     SMS_DAILY_BUDGET: z.coerce.number().int().min(1).max(100000).default(200),
     SMS_API_KEY: z.string().optional(),
     SMS_SENDER_ID: z.string().optional(),
+    SMS_TEMPLATE_ID: z.string().optional(),
+    SMS_API_URL: z.string().url().optional(),
 
     EMAIL_PROVIDER: z.enum(["console", "smtp"]).default("console"),
     EMAIL_FROM: z.string().min(3).default("Lifepartner24 <lifepartner.com@gmail.com>"),

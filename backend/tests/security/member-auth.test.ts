@@ -3,17 +3,21 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ADMIN_EMAIL } from "@/config/admin";
 import {
   changeMemberPassword,
+  completeMobileOtpSetup,
   ConflictError,
   loginMemberWithPassword,
+  loginOrRegisterMemberWithGoogle,
   lookupMemberSession,
   RateLimitError,
   registerMemberAccount,
   requestMemberPasswordReset,
+  requestMobileLoginOtp,
   resetMemberPasswordWithToken,
   revokeOwnSession,
   UnauthorizedError,
   ValidationError,
   verifyAuditChain,
+  verifyMobileLoginOtp,
   type AnonymousPrincipal,
 } from "@/dal";
 import { generateId } from "@/services/crypto";
@@ -241,5 +245,96 @@ describe("Member Password Auth, Email Reset, Sessions & Account Protection", () 
         db,
       }),
     ).rejects.toThrow(RateLimitError);
+  });
+
+  it("supports one-time mobile OTP signup, subsequent mobile+password login, and Google password setup", async () => {
+    harness = await createTestDbHarness();
+    const db = harness.conn.db;
+    const anon = makeAnon();
+
+    const now = Date.now();
+    // 1. New mobile number requests OTP -> verifies -> completes signup with password (no email)
+    const otpReq = await requestMobileLoginOtp(anon, { phoneRaw: "9876501234", now, db });
+    expect(otpReq.code).toMatch(/^\d{6}$/);
+
+    // Wrong OTP rejected
+    await expect(
+      verifyMobileLoginOtp(anon, { phoneRaw: "9876501234", code: "000000", now: now + 1000, db }),
+    ).rejects.toThrow(UnauthorizedError);
+
+    const verified = await verifyMobileLoginOtp(anon, {
+      phoneRaw: "+91 98765 01234",
+      code: otpReq.code,
+      now: now + 2000,
+      db,
+    });
+    expect(verified.status).toBe("needs_registration");
+    if (verified.status !== "needs_registration") throw new Error("Expected needs_registration");
+
+    const completed = await completeMobileOtpSetup(anon, {
+      phoneRaw: "9876501234",
+      setupToken: verified.setupToken,
+      fullName: "Kiran Reddy",
+      password: "MobileUserPass!2026",
+      confirmPassword: "MobileUserPass!2026",
+      termsAccepted: true,
+      now: now + 3000,
+      db,
+    });
+    expect(completed.isNewUser).toBe(true);
+
+    // 2. Subsequent login works with mobile number + password (no OTP needed)
+    const pwLogin = await loginMemberWithPassword(anon, {
+      identifier: "9876501234",
+      password: "MobileUserPass!2026",
+      now: now + 4000,
+      db,
+    });
+    expect(pwLogin.accountId).toBe(completed.accountId);
+
+    // 3. Subsequent OTP login on same account with password signs in immediately
+    const secondOtp = await requestMobileLoginOtp(anon, {
+      phoneRaw: "9876501234",
+      now: now + 65_000,
+      db,
+    });
+    const signedInByOtp = await verifyMobileLoginOtp(anon, {
+      phoneRaw: "9876501234",
+      code: secondOtp.code,
+      now: now + 66_000,
+      db,
+    });
+    expect(signedInByOtp.status).toBe("signed_in");
+    if (signedInByOtp.status !== "signed_in") throw new Error("Expected signed_in");
+    expect(signedInByOtp.accountId).toBe(completed.accountId);
+
+    // 4. Google account without initial password can set password in Settings and log in
+    const googleUser = await loginOrRegisterMemberWithGoogle(anon, {
+      email: "meera.google@example.com",
+      fullName: "Meera Nair",
+      now,
+      db,
+    });
+    await changeMemberPassword(
+      {
+        kind: "member",
+        accountId: googleUser.accountId,
+        sessionId: googleUser.sessionId,
+        requestId: generateId(),
+      },
+      {
+        newPassword: "GoogleSetPass!2026",
+        confirmPassword: "GoogleSetPass!2026",
+        now: now + 1000,
+        db,
+      },
+    );
+    const googlePwLogin = await loginMemberWithPassword(anon, {
+      identifier: "meera.google@example.com",
+      password: "GoogleSetPass!2026",
+      now: now + 2000,
+      db,
+    });
+    expect(googlePwLogin.accountId).toBe(googleUser.accountId);
   });
 });

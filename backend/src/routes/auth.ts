@@ -21,18 +21,22 @@ import {
 } from "@/auth/principals";
 import { getEnv } from "@/config/env";
 import {
+  completeMobileOtpSetup,
   listOwnSessions,
   loginMemberWithPassword,
   loginOrRegisterMemberWithGoogle,
   NotFoundError,
   registerMemberAccount,
   requestMemberPasswordReset,
+  requestMobileLoginOtp,
   resetMemberPasswordWithToken,
   revokeOwnSession,
   UnauthorizedError,
+  verifyMobileLoginOtp,
 } from "@/dal";
 import { deriveCsrfToken, verifyOriginAndHost } from "@/security/csrf";
 import { getEmailSender, isEmailConfigured } from "@/services/email";
+import { getSmsSender, isSmsConfigured } from "@/services/sms";
 
 export const authRouter = Router();
 
@@ -135,6 +139,145 @@ authRouter.post("/api/auth/logout", async (req, res) => {
       return res.status(401).json({ error: err.message });
     }
     return res.status(500).json({ error: "Logout failed" });
+  }
+});
+
+const otpRequestSchema = z.object({
+  phone: z.string().min(10).max(20),
+  turnstileToken: z.string().optional(),
+  website: z.string().optional(),
+});
+
+authRouter.post("/api/auth/otp/request", async (req, res) => {
+  try {
+    const body = otpRequestSchema.parse(req.body);
+    const principal = await verifyPublicFormSecurity(req, body.turnstileToken, body.website);
+    if (!isSmsConfigured()) {
+      applyHeaders(res, NO_STORE_HEADERS);
+      return res.status(503).json({
+        error:
+          "Mobile SMS OTP is not active yet on this server. Please use Continue with Google or your mobile/email password.",
+      });
+    }
+
+    const result = await requestMobileLoginOtp(principal, { phoneRaw: body.phone });
+    await getSmsSender().sendOtp({
+      toE164: result.phoneE164,
+      code: result.code,
+      purpose: "member_mobile_login",
+    });
+
+    const env = getEnv();
+    const exposeDevOtp = env.NODE_ENV !== "production" && env.SMS_PROVIDER === "console";
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({
+      requested: true,
+      expiresAt: result.expiresAt,
+      resendAfterSeconds: result.resendAfterSeconds,
+      ...(exposeDevOtp ? { devOtp: result.code } : {}),
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to send mobile OTP");
+  }
+});
+
+const otpVerifySchema = z.object({
+  phone: z.string().min(10).max(20),
+  code: z.string().min(4).max(10),
+  rememberMe: z.boolean().optional().default(true),
+});
+
+authRouter.post("/api/auth/otp/verify", async (req, res) => {
+  try {
+    const env = getEnv();
+    const originCheck = verifyOriginAndHost(req, getAllowedOrigins(), {
+      internalProxySecret: env.INTERNAL_PROXY_SECRET,
+    });
+    if (!originCheck.ok) {
+      applyHeaders(res, NO_STORE_HEADERS);
+      return res.status(401).json({ error: originCheck.reason });
+    }
+
+    const body = otpVerifySchema.parse(req.body);
+    const principal = buildAnonymousPrincipal(req);
+    const previousToken = parseSessionCookie(req, "member") ?? undefined;
+    const result = await verifyMobileLoginOtp(principal, {
+      phoneRaw: body.phone,
+      code: body.code,
+      previousSessionToken: previousToken,
+    });
+
+    applyHeaders(res, NO_STORE_HEADERS);
+    if (result.status === "signed_in") {
+      const csrfToken = deriveCsrfToken(result.csrfSecret, result.sessionId);
+      setSessionCookie(res, getMemberCookieName(), result.sessionToken, {
+        maxAgeSeconds: body.rememberMe ? 30 * 24 * 60 * 60 : null,
+        sameSite: "lax",
+      });
+      return res.status(200).json({
+        status: "signed_in",
+        accountId: result.accountId,
+        fullName: result.fullName,
+        csrfToken,
+      });
+    }
+
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleApiError(res, err, "Unable to verify OTP");
+  }
+});
+
+const otpSetupSchema = z.object({
+  phone: z.string().min(10).max(20),
+  setupToken: z.string().min(16).max(256),
+  fullName: z.string().max(100).optional(),
+  email: z.string().max(160).optional(),
+  password: z.string().min(8).max(128),
+  confirmPassword: z.string().min(8).max(128),
+  termsAccepted: z.boolean().optional(),
+  rememberMe: z.boolean().optional().default(true),
+});
+
+authRouter.post("/api/auth/otp/complete", async (req, res) => {
+  try {
+    const env = getEnv();
+    const originCheck = verifyOriginAndHost(req, getAllowedOrigins(), {
+      internalProxySecret: env.INTERNAL_PROXY_SECRET,
+    });
+    if (!originCheck.ok) {
+      applyHeaders(res, NO_STORE_HEADERS);
+      return res.status(401).json({ error: originCheck.reason });
+    }
+
+    const body = otpSetupSchema.parse(req.body);
+    const principal = buildAnonymousPrincipal(req);
+    const previousToken = parseSessionCookie(req, "member") ?? undefined;
+    const result = await completeMobileOtpSetup(principal, {
+      phoneRaw: body.phone,
+      setupToken: body.setupToken,
+      fullName: body.fullName,
+      email: body.email,
+      password: body.password,
+      confirmPassword: body.confirmPassword,
+      termsAccepted: body.termsAccepted,
+      previousSessionToken: previousToken,
+    });
+
+    const csrfToken = deriveCsrfToken(result.csrfSecret, result.sessionId);
+    applyHeaders(res, NO_STORE_HEADERS);
+    setSessionCookie(res, getMemberCookieName(), result.sessionToken, {
+      maxAgeSeconds: body.rememberMe ? 30 * 24 * 60 * 60 : null,
+      sameSite: "lax",
+    });
+    return res.status(result.isNewUser ? 201 : 200).json({
+      accountId: result.accountId,
+      fullName: result.fullName,
+      isNewUser: result.isNewUser,
+      csrfToken,
+    });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to complete mobile account setup");
   }
 });
 

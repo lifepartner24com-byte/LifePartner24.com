@@ -10,6 +10,7 @@ import { ADMIN_EMAIL } from "@/config/admin";
 import { getEnv } from "@/config/env";
 import {
   adminListAuditLogs,
+  countUnreadMemberNotifications,
   findAndRankMatches,
   getAdminDashboardMetrics,
   getAdminOverview,
@@ -189,14 +190,14 @@ internalSsrRouter.get("/api/internal/ssr/account/notifications", async (req, res
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
     await markAllMemberNotificationsRead(principal);
-    const [dashboard, items] = await Promise.all([
-      getMemberDashboard(principal),
+    const [unreadNotificationsCount, items] = await Promise.all([
+      countUnreadMemberNotifications(principal),
       listMemberNotifications(principal),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      unreadNotificationsCount,
       notifications: items,
     });
   } catch (err) {
@@ -225,14 +226,14 @@ internalSsrRouter.get("/api/internal/ssr/account/privacy", async (req, res) => {
 internalSsrRouter.get("/api/internal/ssr/account/draft", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const [dashboard, draft] = await Promise.all([
-      getMemberDashboard(principal),
+    const [unreadNotificationsCount, draft] = await Promise.all([
+      countUnreadMemberNotifications(principal),
       getLatestIntakeDraft(principal),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      unreadNotificationsCount,
       draft,
     });
   } catch (err) {
@@ -243,14 +244,14 @@ internalSsrRouter.get("/api/internal/ssr/account/draft", async (req, res) => {
 internalSsrRouter.get("/api/internal/ssr/account/profiles/:id/biodata", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const [dashboard, detail] = await Promise.all([
-      getMemberDashboard(principal),
+    const [unreadNotificationsCount, detail] = await Promise.all([
+      countUnreadMemberNotifications(principal),
       getMemberProfileDetail(principal, req.params.id),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      unreadNotificationsCount,
       detail,
     });
   } catch (err) {
@@ -261,14 +262,14 @@ internalSsrRouter.get("/api/internal/ssr/account/profiles/:id/biodata", async (r
 internalSsrRouter.get("/api/internal/ssr/account/sessions", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const [dashboard, sessions] = await Promise.all([
-      getMemberDashboard(principal),
+    const [unreadNotificationsCount, sessions] = await Promise.all([
+      countUnreadMemberNotifications(principal),
       listOwnSessions(principal),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      unreadNotificationsCount,
       sessions,
     });
   } catch (err) {
@@ -279,14 +280,14 @@ internalSsrRouter.get("/api/internal/ssr/account/sessions", async (req, res) => 
 internalSsrRouter.get("/api/internal/ssr/account/settings", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const [dashboard, summary] = await Promise.all([
-      getMemberDashboard(principal),
+    const [unreadNotificationsCount, summary] = await Promise.all([
+      countUnreadMemberNotifications(principal),
       getOwnAccountSummary(principal),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount: dashboard.unreadNotificationsCount,
+      unreadNotificationsCount,
       summary,
     });
   } catch (err) {

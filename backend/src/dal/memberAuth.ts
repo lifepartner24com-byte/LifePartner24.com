@@ -17,6 +17,7 @@ import {
   normalizePhoneIN,
   phoneLast4,
   sha256Token,
+  timingSafeEqualBuffers,
 } from "@/services/crypto";
 import { writeAuditInTx } from "./audit";
 import { consumeDurableRateLimit } from "./rateLimit";
@@ -44,7 +45,12 @@ const DUMMY_ARGON2_HASH =
 
 const MEMBER_IDLE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MEMBER_ABSOLUTE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_SETUP_TTL_MS = 15 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const FIFTEEN_MIN_MS = 15 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -273,18 +279,18 @@ export async function loginMemberWithPassword(
   let account: AccountDoc | null = null;
   if (rawIdent.includes("@")) {
     const emailHash = hmacKeyedHash(env.HMAC_PEPPER, rawIdent.toLowerCase());
-    account = await cols.accounts.findOne({ emailHash });
+    account = await cols.accounts.findOne({ emailHash, deletedAt: null });
   } else {
     try {
       const phoneE164 = normalizePhoneIN(rawIdent);
       const phoneHash = hmacKeyedHash(env.HMAC_PEPPER, phoneE164);
-      account = await cols.accounts.findOne({ phoneHash });
+      account = await cols.accounts.findOne({ phoneHash, deletedAt: null });
     } catch {
       account = null;
     }
   }
 
-  if (!account || !account.passwordHash || account.deletedAt !== null) {
+  if (!account || account.deletedAt !== null) {
     await argon2Verify(DUMMY_ARGON2_HASH, input.password).catch(() => false);
     await writeAuditInTx(principal, db, {
       action: "auth.member_login_failed",
@@ -293,6 +299,13 @@ export async function loginMemberWithPassword(
       outcome: "failure",
     });
     throw new UnauthorizedError("Invalid email/mobile or password");
+  }
+
+  if (!account.passwordHash) {
+    await argon2Verify(DUMMY_ARGON2_HASH, input.password).catch(() => false);
+    throw new UnauthorizedError(
+      "This account does not have a password yet. Sign in with Google or use Login with Mobile Number to set one.",
+    );
   }
 
   if (account.lockedUntil && account.lockedUntil > now) {
@@ -397,7 +410,7 @@ export async function loginMemberWithPassword(
 export async function changeMemberPassword(
   principal: MemberPrincipal,
   input: {
-    currentPassword: string;
+    currentPassword?: string;
     newPassword: string;
     confirmPassword: string;
     hibpFetchOptions?: SafeFetchOptions;
@@ -418,13 +431,19 @@ export async function changeMemberPassword(
   }
 
   const acct = await cols.accounts.findOne({ id: principal.accountId, deletedAt: null });
-  if (!acct || !acct.passwordHash) {
+  if (!acct) {
     throw new NotFoundError("Account not found");
   }
 
-  const ok = await argon2Verify(acct.passwordHash, input.currentPassword).catch(() => false);
-  if (!ok) {
-    throw new UnauthorizedError("Current password is incorrect");
+  const hadPassword = Boolean(acct.passwordHash);
+  if (acct.passwordHash) {
+    if (!input.currentPassword) {
+      throw new UnauthorizedError("Current password is required");
+    }
+    const ok = await argon2Verify(acct.passwordHash, input.currentPassword).catch(() => false);
+    if (!ok) {
+      throw new UnauthorizedError("Current password is incorrect");
+    }
   }
   if (await isPasswordBreached(input.newPassword, input.hibpFetchOptions)) {
     throw new ValidationError("This password appears in known breaches; please choose another");
@@ -449,7 +468,7 @@ export async function changeMemberPassword(
     );
 
     await writeAuditInTx(principal, txDb, {
-      action: "member.password_changed",
+      action: hadPassword ? "member.password_changed" : "member.password_set",
       entityType: "account",
       entityId: principal.accountId,
       outcome: "success",
@@ -625,15 +644,17 @@ export async function lookupMemberSession(
     return null;
   }
 
-  await cols.memberSessions.updateOne(
-    { id: session.id },
-    {
-      $set: {
-        lastSeenAt: now,
-        idleExpiresAt: Math.min(session.absoluteExpiresAt, now + MEMBER_IDLE_TTL_MS),
+  if (now - session.lastSeenAt >= SESSION_TOUCH_INTERVAL_MS) {
+    await cols.memberSessions.updateOne(
+      { id: session.id },
+      {
+        $set: {
+          lastSeenAt: now,
+          idleExpiresAt: Math.min(session.absoluteExpiresAt, now + MEMBER_IDLE_TTL_MS),
+        },
       },
-    },
-  );
+    );
+  }
 
   return {
     principal: {
@@ -962,5 +983,488 @@ export async function loginOrRegisterMemberWithGoogle(
       isNewUser: true,
       needsPhone: true,
     };
+  }, db);
+}
+
+const MOBILE_OTP_PURPOSE = "member_mobile_login";
+const MOBILE_SETUP_PURPOSE = "member_mobile_setup";
+
+async function issueMemberSessionInTx(
+  txDb: Db,
+  principal: AnonymousPrincipal,
+  input: {
+    accountId: string;
+    fullName: string;
+    previousSessionToken?: string;
+    auditAction: string;
+    now: number;
+  },
+): Promise<{
+  sessionToken: string;
+  csrfSecret: Buffer;
+  sessionId: string;
+  accountId: string;
+  fullName: string;
+}> {
+  const txCols = getCollections(txDb);
+  const { now } = input;
+
+  if (input.previousSessionToken) {
+    const prevHash = sha256Token(input.previousSessionToken);
+    await txCols.memberSessions.updateOne(
+      { tokenHash: prevHash, revokedAt: null },
+      { $set: { revokedAt: now, revokedReason: "rotated_on_login" } },
+    );
+  }
+
+  const sessionToken = generateOpaqueToken();
+  const tokenHash = sha256Token(sessionToken);
+  const csrfSecret = crypto.randomBytes(32);
+  const sessionId = generateId();
+
+  await txCols.memberSessions.insertOne({
+    _id: sessionId,
+    id: sessionId,
+    accountId: input.accountId,
+    tokenHash,
+    csrfSecret,
+    createdAt: now,
+    lastSeenAt: now,
+    idleExpiresAt: now + MEMBER_IDLE_TTL_MS,
+    absoluteExpiresAt: now + MEMBER_ABSOLUTE_TTL_MS,
+    uaSummary: principal.uaSummary.slice(0, 120),
+    ipHash: principal.ipHash,
+    revokedAt: null,
+    revokedReason: null,
+  });
+
+  const memberPrincipal: MemberPrincipal = {
+    kind: "member",
+    accountId: input.accountId,
+    sessionId,
+    requestId: principal.requestId,
+    ipHash: principal.ipHash,
+  };
+  await writeAuditInTx(memberPrincipal, txDb, {
+    action: input.auditAction,
+    entityType: "account",
+    entityId: input.accountId,
+    outcome: "success",
+  });
+
+  return {
+    sessionToken,
+    csrfSecret,
+    sessionId,
+    accountId: input.accountId,
+    fullName: input.fullName,
+  };
+}
+
+export async function requestMobileLoginOtp(
+  principal: AnonymousPrincipal,
+  input: {
+    phoneRaw: string;
+    now?: number;
+    db?: Db;
+  },
+): Promise<{
+  phoneE164: string;
+  code: string;
+  expiresAt: number;
+  resendAfterSeconds: number;
+}> {
+  const env = getEnv();
+  const db = input.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = input.now ?? Date.now();
+
+  let phoneE164: string;
+  try {
+    phoneE164 = normalizePhoneIN(input.phoneRaw);
+  } catch {
+    throw new ValidationError("Please enter a valid 10-digit Indian mobile number (+91)");
+  }
+
+  const phoneHash = hmacKeyedHash(env.HMAC_PEPPER, phoneE164);
+  const phoneHex = phoneHash.toString("hex");
+  const ipKey = principal.ipHash.toString("hex");
+
+  await consumeDurableRateLimit(
+    principal,
+    { bucketKey: `otp:req:ip:${ipKey}`, windowMs: FIFTEEN_MIN_MS, maxRequests: 10 },
+    { now, db },
+  );
+  await consumeDurableRateLimit(
+    principal,
+    { bucketKey: `otp:req:phone:${phoneHex}`, windowMs: FIFTEEN_MIN_MS, maxRequests: 4 },
+    { now, db },
+  );
+  await consumeDurableRateLimit(
+    principal,
+    { bucketKey: "otp:budget:daily", windowMs: DAY_MS, maxRequests: env.SMS_DAILY_BUDGET },
+    { now, db },
+  );
+
+  const latest = await cols.otpChallenges.findOne(
+    { phoneHash, purpose: MOBILE_OTP_PURPOSE },
+    { sort: { createdAt: -1 } },
+  );
+  if (latest && now - latest.createdAt < OTP_RESEND_COOLDOWN_MS) {
+    const waitSec = Math.max(1, Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - latest.createdAt)) / 1000));
+    throw new RateLimitError(waitSec, `Please wait ${waitSec} seconds before requesting another OTP.`);
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const codeHmac = hmacKeyedHash(env.OTP_HMAC_KEY, `${phoneHex}:${MOBILE_OTP_PURPOSE}:${code}`);
+  const expiresAt = now + OTP_TTL_MS;
+  const challengeId = generateId();
+
+  await withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    await txCols.otpChallenges.updateMany(
+      { phoneHash, purpose: MOBILE_OTP_PURPOSE, consumedAt: null },
+      { $set: { consumedAt: now } },
+    );
+    await txCols.otpChallenges.insertOne({
+      _id: challengeId,
+      id: challengeId,
+      phoneHash,
+      purpose: MOBILE_OTP_PURPOSE,
+      codeHmac,
+      attempts: 0,
+      maxAttempts: 5,
+      expiresAt,
+      consumedAt: null,
+      createdAt: now,
+      ipHash: principal.ipHash,
+    });
+    await writeAuditInTx(principal, txDb, {
+      action: "auth.mobile_otp_requested",
+      entityType: "otp_challenge",
+      entityId: challengeId,
+      outcome: "success",
+      metadata: { phoneLast4: phoneLast4(phoneE164) },
+    });
+  }, db);
+
+  return {
+    phoneE164,
+    code,
+    expiresAt,
+    resendAfterSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000),
+  };
+}
+
+export async function verifyMobileLoginOtp(
+  principal: AnonymousPrincipal,
+  input: {
+    phoneRaw: string;
+    code: string;
+    previousSessionToken?: string;
+    now?: number;
+    db?: Db;
+  },
+): Promise<
+  | {
+      status: "signed_in";
+      sessionToken: string;
+      csrfSecret: Buffer;
+      sessionId: string;
+      accountId: string;
+      fullName: string;
+    }
+  | {
+      status: "needs_password";
+      setupToken: string;
+      fullName: string;
+    }
+  | {
+      status: "needs_registration";
+      setupToken: string;
+    }
+> {
+  const env = getEnv();
+  const db = input.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = input.now ?? Date.now();
+
+  let phoneE164: string;
+  try {
+    phoneE164 = normalizePhoneIN(input.phoneRaw);
+  } catch {
+    throw new ValidationError("Please enter a valid 10-digit Indian mobile number (+91)");
+  }
+
+  const cleanCode = input.code.trim();
+  if (!/^\d{6}$/.test(cleanCode)) {
+    throw new ValidationError("Please enter the 6-digit OTP code");
+  }
+
+  const ipKey = principal.ipHash.toString("hex");
+  await consumeDurableRateLimit(
+    principal,
+    { bucketKey: `otp:verify:ip:${ipKey}`, windowMs: FIFTEEN_MIN_MS, maxRequests: 20 },
+    { now, db },
+  );
+
+  const phoneHash = hmacKeyedHash(env.HMAC_PEPPER, phoneE164);
+  const phoneHex = phoneHash.toString("hex");
+
+  const challenge = await cols.otpChallenges.findOne(
+    { phoneHash, purpose: MOBILE_OTP_PURPOSE, consumedAt: null },
+    { sort: { createdAt: -1 } },
+  );
+  if (!challenge || challenge.expiresAt <= now) {
+    throw new UnauthorizedError("OTP has expired or is invalid. Please request a new code.");
+  }
+  if (challenge.attempts >= challenge.maxAttempts) {
+    throw new RateLimitError(300, "Too many incorrect OTP attempts. Please request a new OTP.");
+  }
+
+  const expectedHmac = hmacKeyedHash(env.OTP_HMAC_KEY, `${phoneHex}:${MOBILE_OTP_PURPOSE}:${cleanCode}`);
+  if (!timingSafeEqualBuffers(asBuffer(challenge.codeHmac), expectedHmac)) {
+    const nextAttempts = challenge.attempts + 1;
+    await cols.otpChallenges.updateOne(
+      { id: challenge.id },
+      {
+        $set: {
+          attempts: nextAttempts,
+          ...(nextAttempts >= challenge.maxAttempts ? { consumedAt: now } : {}),
+        },
+      },
+    );
+    if (nextAttempts >= challenge.maxAttempts) {
+      throw new RateLimitError(300, "Too many incorrect OTP attempts. Please request a new OTP.");
+    }
+    throw new UnauthorizedError("Incorrect OTP. Please try again.");
+  }
+
+  return withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    const consumeRes = await txCols.otpChallenges.updateOne(
+      { id: challenge.id, consumedAt: null },
+      { $set: { consumedAt: now } },
+    );
+    if (consumeRes.modifiedCount === 0) {
+      throw new UnauthorizedError("This OTP has already been used. Please request a new code.");
+    }
+
+    const existing = await txCols.accounts.findOne({ phoneHash, deletedAt: null });
+    if (existing) {
+      if (existing.status !== "active") {
+        throw new ForbiddenError("Your account is deactivated. Please contact Lifepartner24 support.");
+      }
+
+      if (existing.passwordHash) {
+        await txCols.accounts.updateOne(
+          { id: existing.id },
+          { $set: { failedLogins: 0, lockedUntil: null, lastLoginAt: now, updatedAt: now } },
+        );
+        const session = await issueMemberSessionInTx(txDb, principal, {
+          accountId: existing.id,
+          fullName: existing.fullName,
+          previousSessionToken: input.previousSessionToken,
+          auditAction: "member.login_mobile_otp",
+          now,
+        });
+        return {
+          status: "signed_in" as const,
+          ...session,
+        };
+      }
+    }
+
+    const setupToken = generateOpaqueToken();
+    const setupChallengeId = generateId();
+    await txCols.otpChallenges.updateMany(
+      { phoneHash, purpose: MOBILE_SETUP_PURPOSE, consumedAt: null },
+      { $set: { consumedAt: now } },
+    );
+    await txCols.otpChallenges.insertOne({
+      _id: setupChallengeId,
+      id: setupChallengeId,
+      phoneHash,
+      purpose: MOBILE_SETUP_PURPOSE,
+      codeHmac: sha256Token(setupToken),
+      attempts: 0,
+      maxAttempts: 3,
+      expiresAt: now + OTP_SETUP_TTL_MS,
+      consumedAt: null,
+      createdAt: now,
+      ipHash: principal.ipHash,
+    });
+
+    if (existing) {
+      return {
+        status: "needs_password" as const,
+        setupToken,
+        fullName: existing.fullName,
+      };
+    }
+
+    return {
+      status: "needs_registration" as const,
+      setupToken,
+    };
+  }, db);
+}
+
+export async function completeMobileOtpSetup(
+  principal: AnonymousPrincipal,
+  input: {
+    phoneRaw: string;
+    setupToken: string;
+    fullName?: string;
+    email?: string;
+    password: string;
+    confirmPassword: string;
+    termsAccepted?: boolean;
+    previousSessionToken?: string;
+    now?: number;
+    db?: Db;
+  },
+): Promise<{
+  sessionToken: string;
+  csrfSecret: Buffer;
+  sessionId: string;
+  accountId: string;
+  fullName: string;
+  isNewUser: boolean;
+}> {
+  const env = getEnv();
+  const db = input.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = input.now ?? Date.now();
+
+  let phoneE164: string;
+  try {
+    phoneE164 = normalizePhoneIN(input.phoneRaw);
+  } catch {
+    throw new ValidationError("Please enter a valid 10-digit Indian mobile number (+91)");
+  }
+
+  if (input.password !== input.confirmPassword) {
+    throw new ValidationError("Passwords do not match");
+  }
+  const strengthErr = validateUserPasswordStrength(input.password);
+  if (strengthErr) {
+    throw new ValidationError(strengthErr);
+  }
+
+  const phoneHash = hmacKeyedHash(env.HMAC_PEPPER, phoneE164);
+  const setupTokenHash = sha256Token(input.setupToken);
+
+  const pendingSetup = await cols.otpChallenges.findOne({
+    phoneHash,
+    purpose: MOBILE_SETUP_PURPOSE,
+    codeHmac: setupTokenHash,
+    consumedAt: null,
+  });
+  if (!pendingSetup || pendingSetup.expiresAt <= now) {
+    throw new UnauthorizedError("Your mobile verification expired. Please verify your OTP again.");
+  }
+
+  const passwordHash = await argon2Hash(input.password, ARGON2ID_OPTS);
+
+  return withTransaction(async (txDb) => {
+    const txCols = getCollections(txDb);
+    const consumeRes = await txCols.otpChallenges.updateOne(
+      { id: pendingSetup.id, consumedAt: null },
+      { $set: { consumedAt: now } },
+    );
+    if (consumeRes.modifiedCount === 0) {
+      throw new UnauthorizedError("This verification session was already used. Please request a new OTP.");
+    }
+
+    const existing = await txCols.accounts.findOne({ phoneHash, deletedAt: null });
+    if (existing) {
+      if (existing.status !== "active") {
+        throw new ForbiddenError("Your account is deactivated. Please contact Lifepartner24 support.");
+      }
+
+      await txCols.accounts.updateOne(
+        { id: existing.id },
+        {
+          $set: {
+            passwordHash,
+            failedLogins: 0,
+            lockedUntil: null,
+            lastLoginAt: now,
+            updatedAt: now,
+          },
+        },
+      );
+
+      const session = await issueMemberSessionInTx(txDb, principal, {
+        accountId: existing.id,
+        fullName: existing.fullName,
+        previousSessionToken: input.previousSessionToken,
+        auditAction: "member.mobile_password_setup",
+        now,
+      });
+
+      return { ...session, isNewUser: false };
+    }
+
+    if (!input.termsAccepted) {
+      throw new ValidationError("You must accept the Terms and Conditions and Privacy Policy");
+    }
+    const cleanName = (input.fullName ?? "").trim();
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      throw new ValidationError("Full name must be between 2 and 100 characters");
+    }
+
+    let emailHash: Buffer | null = null;
+    let cleanEmail: string | null = null;
+    if (input.email && input.email.trim()) {
+      cleanEmail = normalizeEmail(input.email);
+      if (isAdminEmail(cleanEmail)) {
+        throw new ValidationError("This email address cannot be used for member registration");
+      }
+      emailHash = hmacKeyedHash(env.HMAC_PEPPER, cleanEmail);
+      const emailOwner = await txCols.accounts.findOne({ emailHash }, { projection: { id: 1 } });
+      if (emailOwner) {
+        throw new ConflictError(
+          "An account with this email already exists. Please sign in with Google or leave email blank.",
+        );
+      }
+    }
+
+    const accountId = generateId();
+    const phoneEnc = encryptField("accounts", "phone_enc", accountId, phoneE164);
+    const emailEnc = cleanEmail ? encryptField("accounts", "email_enc", accountId, cleanEmail) : null;
+
+    await txCols.accounts.insertOne({
+      _id: accountId,
+      id: accountId,
+      fullName: cleanName,
+      phoneHash,
+      phoneEnc,
+      phoneLast4: phoneLast4(phoneE164),
+      emailHash,
+      emailEnc,
+      emailVerifiedAt: null,
+      passwordHash,
+      failedLogins: 0,
+      lockedUntil: null,
+      termsAcceptedAt: now,
+      preferredLanguage: "en",
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+      deletedAt: null,
+    });
+
+    const session = await issueMemberSessionInTx(txDb, principal, {
+      accountId,
+      fullName: cleanName,
+      previousSessionToken: input.previousSessionToken,
+      auditAction: "member.register_mobile_otp",
+      now,
+    });
+
+    return { ...session, isNewUser: true };
   }, db);
 }

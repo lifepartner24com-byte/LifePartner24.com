@@ -20,7 +20,7 @@ export function MemberSettingsClient({
     hasPassword?: boolean;
   };
 }) {
-  const hasPassword = initialSummary.hasPassword ?? true;
+  const [hasPassword, setHasPassword] = useState(initialSummary.hasPassword ?? true);
   const { pushToast } = useAppShell();
   const [fullName, setFullName] = useState(initialSummary.fullName);
   const [preferredLanguage, setPreferredLanguage] = useState<"en" | "te" | "hi">(
@@ -69,12 +69,21 @@ export function MemberSettingsClient({
       await apiRequest("/api/account/password", {
         method: "POST",
         csrfToken,
-        body: { currentPassword, newPassword, confirmPassword },
+        body: {
+          ...(hasPassword ? { currentPassword } : {}),
+          newPassword,
+          confirmPassword,
+        },
       });
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      pushToast("Password updated. Other device sessions were signed out.", "success");
+      if (!hasPassword) {
+        setHasPassword(true);
+        pushToast("Password set! You can now also sign in with your mobile or email.", "success");
+      } else {
+        pushToast("Password updated. Other device sessions were signed out.", "success");
+      }
     } catch (err) {
       setPasswordError(err instanceof Error ? err.message : "Could not change password.");
     } finally {
@@ -170,19 +179,34 @@ export function MemberSettingsClient({
         </div>
       </form>
 
-      {hasPassword ? (
-        <form onSubmit={(e) => void changePassword(e)} className="lp-card space-y-4 p-6 sm:p-8">
+      <form onSubmit={(e) => void changePassword(e)} className="lp-card space-y-4 p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
-            <h2 className="!text-xl">Change Password</h2>
+            <h2 className="!text-xl">{hasPassword ? "Change Password" : "Set Account Password"}</h2>
           </div>
+          <Link
+            href="/account/sessions"
+            className="text-xs font-medium text-[var(--accent-gold-text)] underline underline-offset-4"
+          >
+            Manage active sessions
+          </Link>
+        </div>
 
-          {passwordError ? (
-            <div role="alert" className="lp-alert-error">
-              {passwordError}
-            </div>
-          ) : null}
+        {!hasPassword ? (
+          <p className="text-xs text-[var(--ink-secondary)]">
+            Your account uses Google Sign-In. Set a password below if you also want to sign in with
+            your registered mobile number or email address.
+          </p>
+        ) : null}
 
+        {passwordError ? (
+          <div role="alert" className="lp-alert-error">
+            {passwordError}
+          </div>
+        ) : null}
+
+        {hasPassword ? (
           <label className="lp-label">
             Current Password *
             <div className="relative mt-1.5">
@@ -208,10 +232,12 @@ export function MemberSettingsClient({
               </button>
             </div>
           </label>
+        ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="lp-label">
-              New Password *
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="lp-label">
+            New Password *
+            <div className="relative mt-1.5">
               <input
                 type={showPass ? "text" : "password"}
                 required
@@ -220,55 +246,52 @@ export function MemberSettingsClient({
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="lp-input"
+                className="lp-input !mt-0 pr-11"
               />
-            </label>
-            <label className="lp-label">
-              Confirm New Password *
-              <input
-                type={showPass ? "text" : "password"}
-                required
-                minLength={8}
-                maxLength={128}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="lp-input"
-              />
-            </label>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button type="submit" disabled={savingPassword} className="lp-btn lp-btn-primary lp-btn-sm">
-              <BusyButtonContent busy={savingPassword} idleLabel="Update Password" />
-            </button>
-            <Link
-              href="/account/sessions"
-              className="text-xs font-medium text-[var(--accent-gold-text)] underline underline-offset-4"
-            >
-              Manage active sessions
-            </Link>
-          </div>
-        </form>
-      ) : (
-        <section className="lp-card flex flex-wrap items-center justify-between gap-3 p-6 sm:p-8">
-          <div className="flex items-center gap-2.5">
-            <KeyRound className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
-            <div>
-              <h2 className="!text-lg">Google Sign-In Active</h2>
-              <p className="text-xs text-[var(--ink-secondary)]">
-                Your account signs in with Google, so no password is required.
-              </p>
+              {!hasPassword ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPass(!showPass)}
+                  aria-label={showPass ? "Hide passwords" : "Show passwords"}
+                  className="absolute top-2 right-2 rounded-lg p-2 text-[var(--ink-muted)]"
+                >
+                  {showPass ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              ) : null}
             </div>
-          </div>
-          <Link
-            href="/account/sessions"
-            className="text-xs font-medium text-[var(--accent-gold-text)] underline underline-offset-4"
-          >
-            Manage active sessions
-          </Link>
-        </section>
-      )}
+          </label>
+          <label className="lp-label">
+            Confirm New Password *
+            <input
+              type={showPass ? "text" : "password"}
+              required
+              minLength={8}
+              maxLength={128}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="lp-input"
+            />
+          </label>
+        </div>
+
+        <p className="text-xs text-[var(--ink-muted)]">
+          Minimum 8 characters, including at least one letter and one number.
+        </p>
+
+        <div className="pt-1">
+          <button type="submit" disabled={savingPassword} className="lp-btn lp-btn-primary lp-btn-sm">
+            <BusyButtonContent
+              busy={savingPassword}
+              idleLabel={hasPassword ? "Update Password" : "Set Password"}
+            />
+          </button>
+        </div>
+      </form>
 
       <form
         onSubmit={(e) => void deleteAccount(e)}

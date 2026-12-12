@@ -208,7 +208,7 @@ accountRouter.patch("/api/account/notifications", async (req, res) => {
 });
 
 const passwordSchema = z.object({
-  currentPassword: z.string().min(1).max(128),
+  currentPassword: z.string().max(128).optional(),
   newPassword: z.string().min(8).max(128),
   confirmPassword: z.string().min(8).max(128),
 });

@@ -104,7 +104,7 @@ export function MemberLoginClient({
                 type="text"
                 required
                 autoComplete="username"
-                placeholder="Email or mobile"
+                placeholder="Email address or 10-digit mobile"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 className="lp-input !mt-0 pl-10"

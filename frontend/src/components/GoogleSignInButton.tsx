@@ -24,10 +24,12 @@ export function GoogleSignInButton({
   source,
   nextUrl = "/account",
   label = "Continue with Google",
+  hideDivider = false,
 }: {
   source: "login" | "register";
   nextUrl?: string;
   label?: string;
+  hideDivider?: boolean;
 }) {
   const [connecting, setConnecting] = useState(false);
   const params = new URLSearchParams({ source });
@@ -84,13 +86,15 @@ export function GoogleSignInButton({
           </div>
         </div>
       ) : null}
-      <div className="relative my-5 flex items-center justify-center">
-        <div className="w-full border-t border-[var(--border-subtle)]" />
-        <span className="bg-[var(--bg-surface)] px-3 text-xs font-medium uppercase tracking-wider text-[var(--ink-muted)]">
-          or
-        </span>
-        <div className="w-full border-t border-[var(--border-subtle)]" />
-      </div>
+      {!hideDivider ? (
+        <div className="relative my-5 flex items-center justify-center">
+          <div className="w-full border-t border-[var(--border-subtle)]" />
+          <span className="bg-[var(--bg-surface)] px-3 text-xs font-medium uppercase tracking-wider text-[var(--ink-muted)]">
+            or
+          </span>
+          <div className="w-full border-t border-[var(--border-subtle)]" />
+        </div>
+      ) : null}
     </div>
   );
 }

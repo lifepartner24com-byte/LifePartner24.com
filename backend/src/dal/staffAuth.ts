@@ -497,15 +497,17 @@ export async function lookupStaffSession(
     return null;
   }
 
-  await cols.staffSessions.updateOne(
-    { id: session.id },
-    {
-      $set: {
-        lastSeenAt: now,
-        idleExpiresAt: Math.min(session.absoluteExpiresAt, now + ADMIN_IDLE_TTL_MS),
+  if (now - session.lastSeenAt >= 5 * 60 * 1000) {
+    await cols.staffSessions.updateOne(
+      { id: session.id },
+      {
+        $set: {
+          lastSeenAt: now,
+          idleExpiresAt: Math.min(session.absoluteExpiresAt, now + ADMIN_IDLE_TTL_MS),
+        },
       },
-    },
-  );
+    );
+  }
 
   return {
     principal: {
