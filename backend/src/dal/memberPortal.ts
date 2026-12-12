@@ -336,62 +336,79 @@ export async function getMemberProfileDetail(
     throw new NotFoundError("Profile not found");
   }
 
-  const caseRow = profileRow.currentCaseId
-    ? await cols.cases.findOne({ id: profileRow.currentCaseId })
-    : null;
+  const consentTypes: ConsentType[] = [
+    "cat_religion",
+    "cat_caste",
+    "cat_horoscope",
+    "cat_photos",
+    "cat_income",
+    "cat_family",
+    "listing",
+    "share_details",
+    "public_showcase",
+  ];
+  const caseId = profileRow.currentCaseId;
 
-  const [transitions, biodataRow, prefRow, visRows, photoRows, docRows] = await Promise.all([
-    caseRow
-      ? cols.caseTransitions.findAll(
-          { caseId: caseRow.id },
-          {
-            sort: { createdAt: -1 },
-            projection: {
-              _id: 0,
-              id: 1,
-              fromState: 1,
-              toState: 1,
-              transitionId: 1,
-              createdAt: 1,
+  const [caseRow, transitions, biodataRow, prefRow, visRows, photoRows, docRows, consentResults] =
+    await Promise.all([
+      caseId ? cols.cases.findOne({ id: caseId }) : Promise.resolve(null),
+      caseId
+        ? cols.caseTransitions.findAll(
+            { caseId },
+            {
+              sort: { createdAt: -1 },
+              projection: {
+                _id: 0,
+                id: 1,
+                fromState: 1,
+                toState: 1,
+                transitionId: 1,
+                createdAt: 1,
+              },
             },
+          )
+        : Promise.resolve([]),
+      cols.profileBiodata.findOne({ profileId }),
+      cols.partnerPreferences.findOne({ profileId }),
+      cols.profileVisibility.findAll({ profileId }),
+      cols.photos.findAll(
+        { profileId, deletedAt: null },
+        {
+          projection: {
+            _id: 0,
+            id: 1,
+            mime: 1,
+            width: 1,
+            height: 1,
+            isPrimary: 1,
+            moderationStatus: 1,
+            rejectionReason: 1,
+            createdAt: 1,
           },
-        )
-      : Promise.resolve([]),
-    cols.profileBiodata.findOne({ profileId }),
-    cols.partnerPreferences.findOne({ profileId }),
-    cols.profileVisibility.findAll({ profileId }),
-    cols.photos.findAll(
-      { profileId, deletedAt: null },
-      {
-        projection: {
-          _id: 0,
-          id: 1,
-          mime: 1,
-          width: 1,
-          height: 1,
-          isPrimary: 1,
-          moderationStatus: 1,
-          rejectionReason: 1,
-          createdAt: 1,
         },
-      },
-    ),
-    cols.documents.findAll(
-      { profileId, deletedAt: null },
-      {
-        projection: {
-          _id: 0,
-          id: 1,
-          kind: 1,
-          pageCount: 1,
-          avStatus: 1,
-          moderationStatus: 1,
-          rejectionReason: 1,
-          createdAt: 1,
+      ),
+      cols.documents.findAll(
+        { profileId, deletedAt: null },
+        {
+          projection: {
+            _id: 0,
+            id: 1,
+            kind: 1,
+            pageCount: 1,
+            avStatus: 1,
+            moderationStatus: 1,
+            rejectionReason: 1,
+            createdAt: 1,
+          },
         },
-      },
-    ),
-  ]);
+      ),
+      Promise.all(
+        consentTypes.map(async (ct) => ({
+          ct,
+          status: (await getLatestConsentStatus(principal, profileId, ct, "", { db }))?.status,
+        })),
+      ),
+    ]);
 
   const visibility: Record<VisibilityGroup, VisibilityLevel> = {
     religion: "staff_only",
@@ -408,21 +425,9 @@ export async function getMemberProfileDetail(
     }
   }
 
-  const consentTypes: ConsentType[] = [
-    "cat_religion",
-    "cat_caste",
-    "cat_horoscope",
-    "cat_photos",
-    "cat_income",
-    "cat_family",
-    "listing",
-    "share_details",
-    "public_showcase",
-  ];
   const consents: Record<string, boolean> = {};
-  for (const ct of consentTypes) {
-    const latest = await getLatestConsentStatus(principal, profileId, ct, "", { db });
-    consents[ct] = latest?.status === "granted";
+  for (const item of consentResults) {
+    consents[item.ct] = item.status === "granted";
   }
 
   const dobIso = decryptField("profiles", "dob_enc", profileRow.id, asBuffer(profileRow.dobEnc));
