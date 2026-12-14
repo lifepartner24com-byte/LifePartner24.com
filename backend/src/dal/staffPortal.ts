@@ -2215,12 +2215,16 @@ export async function adminGetBiodataDetail(
   const profile = await cols.profiles.findOne({ id: profileId, deletedAt: null });
   if (!profile) throw new NotFoundError("Profile not found");
 
-  const [acct, bio, pref, photoRows] = await Promise.all([
+  const [acct, bio, pref, photoRows, lookupRows] = await Promise.all([
     cols.accounts.findOne({ id: profile.accountId }),
     cols.profileBiodata.findOne({ profileId }),
     cols.partnerPreferences.findOne({ profileId }),
     cols.photos.findAll({ profileId, deletedAt: null }),
+    cols.lookupItems.findAll({}),
   ]);
+
+  const lookupMap = new Map(lookupRows.map((row) => [row.id, row.labelEn]));
+  const resolveLookup = (id: string | null | undefined) => (id ? lookupMap.get(id) ?? id : null);
 
   const decryptOpt = (col: string, buf: Buffer | null | undefined) =>
     buf ? decryptField("profile_biodata", col, profileId, asBuffer(buf)) : null;
@@ -2233,6 +2237,10 @@ export async function adminGetBiodataDetail(
     outcome: "success",
   });
 
+  const prefReligionIds = pref?.religionIds ? (JSON.parse(pref.religionIds) as string[]) : [];
+  const prefCasteIds = pref?.casteIds ? (JSON.parse(pref.casteIds) as string[]) : [];
+  const prefDenomIds = pref?.denominationIds ? (JSON.parse(pref.denominationIds) as string[]) : [];
+
   return {
     profile: {
       id: profile.id,
@@ -2241,8 +2249,18 @@ export async function adminGetBiodataDetail(
       relationship: profile.relationship,
       dobIso: decryptField("profiles", "dob_enc", profile.id, asBuffer(profile.dobEnc)),
       maritalStatus: profile.maritalStatus,
+      religion: resolveLookup(profile.religionId),
+      community:
+        resolveLookup(profile.casteId) ?? resolveLookup(profile.denominationId) ?? null,
+      communityOther: profile.communityOther,
+      location:
+        [resolveLookup(profile.cityId), resolveLookup(profile.stateId)].filter(Boolean).join(", ") ||
+        null,
       heightCm: profile.heightCm,
+      motherTongue: resolveLookup(profile.motherTongueId),
       diet: profile.diet,
+      smoking: profile.smoking,
+      drinking: profile.drinking,
       educationSummary: profile.educationSummary,
       occupationSummary: profile.occupationSummary,
       showcasePublic: Boolean(profile.showcasePublic),
@@ -2263,10 +2281,9 @@ export async function adminGetBiodataDetail(
     biodata: bio
       ? {
           fullName: bio.fullName,
-          designation: bio.designation,
           employer: bio.employer,
-          institution: bio.institution,
           annualIncome: decryptOpt("annual_income_enc", bio.annualIncomeEnc),
+          hobbies: bio.hobbies,
           gotra: decryptOpt("gotra_enc", bio.gotraEnc),
           nakshatra: decryptOpt("nakshatra_enc", bio.nakshatraEnc),
           rashi: decryptOpt("rashi_enc", bio.rashiEnc),
@@ -2281,6 +2298,10 @@ export async function adminGetBiodataDetail(
           ageMin: pref.ageMin,
           ageMax: pref.ageMax,
           maritalStatuses: JSON.parse(pref.maritalStatuses) as string[],
+          preferredReligion: prefReligionIds[0] ? resolveLookup(prefReligionIds[0]) : null,
+          preferredCommunity:
+            (prefCasteIds[0] ? resolveLookup(prefCasteIds[0]) : null) ??
+            (prefDenomIds[0] ? resolveLookup(prefDenomIds[0]) : null),
           otherExpectations: pref.otherExpectations,
         }
       : null,

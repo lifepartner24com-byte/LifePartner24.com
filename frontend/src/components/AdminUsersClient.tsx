@@ -22,8 +22,15 @@ interface BiodataDetail {
     relationship: string;
     dobIso: string;
     maritalStatus: string;
+    religion: string | null;
+    community: string | null;
+    communityOther: string | null;
+    location: string | null;
     heightCm: number | null;
+    motherTongue: string | null;
     diet: string | null;
+    smoking: string | null;
+    drinking: string | null;
     educationSummary: string | null;
     occupationSummary: string | null;
     showcasePublic: boolean;
@@ -39,10 +46,9 @@ interface BiodataDetail {
   } | null;
   biodata: {
     fullName: string | null;
-    designation: string | null;
     employer: string | null;
-    institution: string | null;
     annualIncome: string | null;
+    hobbies: string | null;
     gotra: string | null;
     nakshatra: string | null;
     rashi: string | null;
@@ -52,11 +58,10 @@ interface BiodataDetail {
   preferences: {
     ageMin: number;
     ageMax: number;
-    heightMinCm: number | null;
-    heightMaxCm: number | null;
-    maritalStatusList: string[];
-    dietList: string[];
-    notes: string | null;
+    maritalStatuses: string[];
+    preferredReligion: string | null;
+    preferredCommunity: string | null;
+    otherExpectations: string | null;
   } | null;
   photos: Array<{
     id: string;
@@ -526,7 +531,9 @@ export function AdminUsersClient({
             <div className="mt-5 grid gap-3 rounded-xl border border-[#E6E1D3] bg-[#F1EFE4] p-4 text-xs sm:grid-cols-2">
               <div>
                 <span className="text-[#69686A]">Account Owner</span>
-                <p className="font-semibold text-[#303039]">{detail.account?.fullName ?? "—"}</p>
+                <p className="font-semibold text-[#303039]">
+                  {detail.account?.fullName ?? "—"} ({detail.profile.relationship})
+                </p>
               </div>
               <div>
                 <span className="text-[#69686A]">Phone / Email</span>
@@ -536,9 +543,22 @@ export function AdminUsersClient({
               </div>
               <div>
                 <span className="text-[#69686A]">DOB / Gender / Marital Status</span>
-                <p className="font-semibold text-[#303039]">
-                  {detail.profile.dobIso} · {detail.profile.gender} · {detail.profile.maritalStatus}
+                <p className="font-semibold capitalize text-[#303039]">
+                  {detail.profile.dobIso} · {detail.profile.gender} ·{" "}
+                  {detail.profile.maritalStatus.replaceAll("_", " ")}
                 </p>
+              </div>
+              <div>
+                <span className="text-[#69686A]">Religion &amp; Community</span>
+                <p className="font-semibold text-[#303039]">
+                  {[detail.profile.religion, detail.profile.community, detail.profile.communityOther]
+                    .filter(Boolean)
+                    .join(" · ") || "—"}
+                </p>
+              </div>
+              <div>
+                <span className="text-[#69686A]">Location</span>
+                <p className="font-semibold text-[#303039]">{detail.profile.location ?? "—"}</p>
               </div>
               <div>
                 <span className="text-[#69686A]">Education / Occupation</span>
@@ -549,33 +569,110 @@ export function AdminUsersClient({
             </div>
 
             {detail.biodata ? (
-              <div className="mt-4 grid gap-3 rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-4 text-xs sm:grid-cols-2">
-                <div>
-                  <span className="text-[#69686A]">Designation &amp; Employer</span>
-                  <p className="font-semibold text-[#303039]">
-                    {detail.biodata.designation ?? "—"} · {detail.biodata.employer ?? "—"}
-                  </p>
+              <div className="mt-4 space-y-3">
+                <div className="grid gap-3 rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-4 text-xs sm:grid-cols-3">
+                  <div>
+                    <span className="text-[#69686A]">Height / Mother Tongue</span>
+                    <p className="font-semibold text-[#303039]">
+                      {detail.profile.heightCm ? `${detail.profile.heightCm} cm` : "—"} ·{" "}
+                      {detail.profile.motherTongue ?? "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#69686A]">Diet / Smoke / Drink</span>
+                    <p className="font-semibold capitalize text-[#303039]">
+                      {[detail.profile.diet, detail.profile.smoking, detail.profile.drinking]
+                        .map((v) => (v ? v.replaceAll("_", " ") : "—"))
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#69686A]">Employer / Annual Income</span>
+                    <p className="font-semibold text-[#303039]">
+                      {detail.biodata.employer || "—"} · {detail.biodata.annualIncome || "—"}
+                    </p>
+                  </div>
+                  {detail.biodata.hobbies ? (
+                    <div className="sm:col-span-3">
+                      <span className="text-[#69686A]">Hobbies</span>
+                      <p className="font-semibold text-[#303039]">{detail.biodata.hobbies}</p>
+                    </div>
+                  ) : null}
                 </div>
-                <div>
-                  <span className="text-[#69686A]">Institution</span>
-                  <p className="font-semibold text-[#303039]">{detail.biodata.institution ?? "—"}</p>
-                </div>
-                <div>
-                  <span className="text-[#69686A]">Annual Income</span>
-                  <p className="font-semibold text-[#303039]">{detail.biodata.annualIncome ?? "—"}</p>
-                </div>
-                <div>
-                  <span className="text-[#69686A]">Gotra / Nakshatra / Rashi</span>
-                  <p className="font-semibold text-[#303039]">
-                    {[detail.biodata.gotra, detail.biodata.nakshatra, detail.biodata.rashi]
-                      .filter(Boolean)
-                      .join(" · ") || "—"}
-                  </p>
+
+                <div className="grid gap-3 rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-4 text-xs sm:grid-cols-2">
+                  <div>
+                    <span className="text-[#69686A]">Father</span>
+                    <p className="font-semibold text-[#303039]">
+                      {[detail.biodata.family?.fatherName, detail.biodata.family?.fatherOccupation]
+                        .filter(Boolean)
+                        .join(" — ") || "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#69686A]">Mother</span>
+                    <p className="font-semibold text-[#303039]">
+                      {[detail.biodata.family?.motherName, detail.biodata.family?.motherOccupation]
+                        .filter(Boolean)
+                        .join(" — ") || "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#69686A]">Siblings / Native Place</span>
+                    <p className="font-semibold text-[#303039]">
+                      {[detail.biodata.family?.siblings, detail.biodata.family?.nativePlace]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#69686A]">
+                      {detail.biodata.churchDiocese ? "Church / Parish" : "Gotra / Nakshatra / Rashi"}
+                    </span>
+                    <p className="font-semibold text-[#303039]">
+                      {detail.biodata.churchDiocese ||
+                        [detail.biodata.gotra, detail.biodata.nakshatra, detail.biodata.rashi]
+                          .filter(Boolean)
+                          .join(" · ") ||
+                        "—"}
+                    </p>
+                  </div>
                 </div>
               </div>
             ) : (
               <p className="mt-4 text-xs text-[#69686A]">Stage 2 biodata has not been completed yet.</p>
             )}
+
+            {detail.preferences ? (
+              <div className="mt-4 grid gap-3 rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-4 text-xs sm:grid-cols-3">
+                <div>
+                  <span className="text-[#69686A]">Preferred Age</span>
+                  <p className="font-semibold text-[#303039]">
+                    {detail.preferences.ageMin} – {detail.preferences.ageMax} yrs
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#69686A]">Preferred Religion</span>
+                  <p className="font-semibold text-[#303039]">
+                    {detail.preferences.preferredReligion ?? "Any"}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#69686A]">Preferred Community</span>
+                  <p className="font-semibold text-[#303039]">
+                    {detail.preferences.preferredCommunity ?? "Any"}
+                  </p>
+                </div>
+                {detail.preferences.otherExpectations ? (
+                  <div className="sm:col-span-3">
+                    <span className="text-[#69686A]">Expectations Note</span>
+                    <p className="font-semibold text-[#303039]">
+                      {detail.preferences.otherExpectations}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             {detail.photos.length > 0 ? (
               <div className="mt-4">

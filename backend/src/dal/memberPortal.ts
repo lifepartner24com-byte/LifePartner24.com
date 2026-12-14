@@ -785,7 +785,6 @@ export async function saveStage2Biodata(
     }
 
     const existingBio = await txCols.profileBiodata.findOne({ profileId });
-    const isVerifiedLocked = VERIFIED_LOCK_STATES.has(caseRow.state);
 
     const decryptExistingOpt = (col: string, buf: Buffer | null | undefined): string | null =>
       buf ? decryptField("profile_biodata", col, profileId, asBuffer(buf)) : null;
@@ -800,14 +799,10 @@ export async function saveStage2Biodata(
       }
     }
 
-    const keepStr = (existing: string | null | undefined, incoming: string | null | undefined) => {
-      if (isVerifiedLocked && existing && existing.trim().length > 0) return existing.trim();
-      return incoming?.trim() || null;
-    };
-    const keepNum = (existing: number | null | undefined, incoming: number | null | undefined) => {
-      if (isVerifiedLocked && existing !== null && existing !== undefined) return existing;
-      return incoming ?? existing ?? null;
-    };
+    const keepStr = (_existing: string | null | undefined, incoming: string | null | undefined) =>
+      incoming?.trim() || null;
+    const keepNum = (existing: number | null | undefined, incoming: number | null | undefined) =>
+      incoming ?? existing ?? null;
 
     const existingBioExt = existingBio as
       | (typeof existingBio & {
@@ -838,7 +833,7 @@ export async function saveStage2Biodata(
           smoking: keepStr(profileRow.smoking, input.smoke),
           drinking: keepStr(profileRow.drinking, input.drink),
           motherTongueId: keepStr(profileRow.motherTongueId, input.motherTongueId),
-          religionId: isVerifiedLocked && profileRow.religionId ? profileRow.religionId : effectiveReligionId,
+          religionId: effectiveReligionId,
           casteId: keepStr(profileRow.casteId, effectiveCasteId),
           denominationId: keepStr(profileRow.denominationId, effectiveDenominationId),
           communityOther: keepStr(profileRow.communityOther, effectiveCommunityOther),
@@ -868,12 +863,7 @@ export async function saveStage2Biodata(
             "disability_note_enc",
             keepStr(decryptExistingOpt("disability_note_enc", existingBio?.disabilityNoteEnc), input.disabilityNote),
           ),
-          languagesKnown:
-            isVerifiedLocked && existingBio?.languagesKnown
-              ? existingBio.languagesKnown
-              : input.languagesKnown
-                ? JSON.stringify(input.languagesKnown)
-                : null,
+          languagesKnown: input.languagesKnown ? JSON.stringify(input.languagesKnown) : null,
           childrenCount: keepNum(existingBio?.childrenCount, input.childrenCount),
           hobbies: keepStr(existingBio?.hobbies, input.hobbies),
           birthTimePlaceEnc: encOpt(

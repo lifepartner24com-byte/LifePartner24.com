@@ -469,9 +469,10 @@ export function Stage1IntakeWizard({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="lp-label block">
-                Education Summary
+                Education Summary *
                 <input
                   type="text"
+                  required
                   maxLength={180}
                   value={form.educationSummary}
                   onChange={(e) => setForm({ ...form, educationSummary: e.target.value })}
@@ -480,9 +481,10 @@ export function Stage1IntakeWizard({
                 />
               </label>
               <label className="lp-label block">
-                Occupation Summary
+                Occupation Summary *
                 <input
                   type="text"
+                  required
                   maxLength={180}
                   value={form.occupationSummary}
                   onChange={(e) => setForm({ ...form, occupationSummary: e.target.value })}
@@ -530,7 +532,14 @@ export function Stage1IntakeWizard({
               </button>
               <button
                 type="button"
-                onClick={() => setStep(3)}
+                onClick={() => {
+                  if (!form.educationSummary.trim() || !form.occupationSummary.trim()) {
+                    setError("Please enter both Education and Occupation to continue.");
+                    return;
+                  }
+                  setError(null);
+                  setStep(3);
+                }}
                 className="lp-btn-primary px-6 py-2.5 text-sm"
               >
                 <span>Next Step</span>

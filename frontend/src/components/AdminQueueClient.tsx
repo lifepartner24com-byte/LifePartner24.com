@@ -136,22 +136,21 @@ export function AdminQueueClient({
 
                 <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                   {row.caseId ? (
-                    <>
-                      {["Active", "MatchSuggested", "MemberInterested"].includes(row.state) ? (
-                        <Link
-                          href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
-                          className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[32px] !px-3 !text-xs"
-                        >
-                          Match
-                        </Link>
-                      ) : null}
+                    ["Active", "MatchSuggested", "MemberInterested", "CounterpartyFlagged", "BothConsented", "MeetingScheduled"].includes(row.state) ? (
+                      <Link
+                        href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
+                        className="lp-btn lp-btn-primary lp-btn-sm !min-h-[32px] !px-3.5 !text-xs"
+                      >
+                        Match
+                      </Link>
+                    ) : (
                       <Link
                         href={`/admin/cases/${encodeURIComponent(row.caseId)}`}
                         className="lp-btn lp-btn-primary lp-btn-sm !min-h-[32px] !px-3.5 !text-xs"
                       >
                         Open Case
                       </Link>
-                    </>
+                    )
                   ) : (
                     <Link
                       href={`/admin/users?search=${encodeURIComponent(row.subjectName)}`}
@@ -238,22 +237,21 @@ export function AdminQueueClient({
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         {row.caseId ? (
-                          <>
+                          ["Active", "MatchSuggested", "MemberInterested", "CounterpartyFlagged", "BothConsented", "MeetingScheduled"].includes(row.state) ? (
+                            <Link
+                              href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
+                              className="lp-btn lp-btn-primary lp-btn-sm !min-h-[30px] !px-3 !text-[11px]"
+                            >
+                              Match
+                            </Link>
+                          ) : (
                             <Link
                               href={`/admin/cases/${encodeURIComponent(row.caseId)}`}
                               className="lp-btn lp-btn-primary lp-btn-sm !min-h-[30px] !px-3 !text-[11px]"
                             >
                               Open Case
                             </Link>
-                            {["Active", "MatchSuggested", "MemberInterested"].includes(row.state) ? (
-                              <Link
-                                href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
-                                className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[30px] !px-2.5 !text-[11px]"
-                              >
-                                Match
-                              </Link>
-                            ) : null}
-                          </>
+                          )
                         ) : (
                           <Link
                             href={`/admin/users?search=${encodeURIComponent(row.subjectName)}`}

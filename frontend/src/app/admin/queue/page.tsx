@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminQueuePage() {
   const loaded = await loadAdminSsrPage<StaffQueueOverview>(
-    "/api/internal/ssr/admin/queue?tab=new",
+    "/api/internal/ssr/admin/queue?tab=active",
   );
 
   return (
