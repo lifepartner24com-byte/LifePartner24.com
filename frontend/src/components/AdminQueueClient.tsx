@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle } from "lucide-react";
 import type { StaffQueueOverview, StaffQueueTab } from "@/lib/contracts";
 import { apiRequest, formatIstDateTime } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
@@ -11,10 +10,11 @@ import { EmptyStateCard, StatusBadge } from "./UiPrimitives";
 type QueueData = StaffQueueOverview;
 
 const TABS: Array<{ key: StaffQueueTab; label: string }> = [
-  { key: "new", label: "New Cases" },
+  { key: "registered", label: "Registered Users" },
+  { key: "new", label: "Stage 1 Done" },
   { key: "callbacks", label: "Callbacks Due" },
-  { key: "my_cases", label: "Active & Open" },
   { key: "stage2_review", label: "Stage 2 Review" },
+  { key: "active", label: "Active Users" },
 ];
 
 export function AdminQueueClient({
@@ -44,25 +44,18 @@ export function AdminQueueClient({
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <header className="flex flex-col justify-between gap-3 border-b border-[var(--border-subtle)] pb-4 sm:flex-row sm:items-end sm:gap-4 sm:pb-5">
-        <div>
-          <p className="lp-eyebrow">Verification &amp; Lifecycle</p>
-          <h1 className="mt-0.5 !text-2xl sm:mt-1 sm:!text-3xl">Case Queues</h1>
-          <p className="mt-1 text-xs text-[var(--ink-secondary)] sm:text-sm">
-            Pick up new Stage 1 intakes, overdue verification callbacks, and Stage 2 reviews.
-          </p>
-        </div>
-        {data.openAlertsCount > 0 ? (
-          <div className="inline-flex w-fit items-center gap-2 rounded-xl border border-[var(--accent-gold-light)] bg-[var(--accent-gold-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-gold-text)]">
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{data.openAlertsCount} open alert(s)</span>
-          </div>
-        ) : null}
+      <header className="border-b border-[var(--border-subtle)] pb-4 sm:pb-5">
+        <p className="lp-eyebrow">Verification &amp; Lifecycle</p>
+        <h1 className="mt-0.5 !text-2xl sm:mt-1 sm:!text-3xl">Member Pipeline</h1>
+        <p className="mt-1 text-xs text-[var(--ink-secondary)] sm:text-sm">
+          Track every member from registration through Stage 1 verification, callbacks, Stage 2
+          review, and active matchmaking.
+        </p>
       </header>
 
       <div
         role="tablist"
-        aria-label="Case queue tabs"
+        aria-label="Member pipeline tabs"
         className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:inline-flex sm:w-auto sm:flex-wrap"
       >
         {TABS.map((t) => (
@@ -95,7 +88,7 @@ export function AdminQueueClient({
           <div className="space-y-2.5 md:hidden">
             {data.items.map((row) => (
               <article
-                key={`m:${row.caseId}`}
+                key={`m:${row.caseId || row.refCode}`}
                 className={`lp-card space-y-2.5 p-4 text-xs ${
                   row.isOverdueCallback ? "border-[#d4a548] bg-[#fbf3e0]/40" : ""
                 }`}
@@ -142,20 +135,31 @@ export function AdminQueueClient({
                 </div>
 
                 <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-2.5">
-                  {["Active", "MatchSuggested", "MemberInterested"].includes(row.state) ? (
+                  {row.caseId ? (
+                    <>
+                      {["Active", "MatchSuggested", "MemberInterested"].includes(row.state) ? (
+                        <Link
+                          href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
+                          className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[32px] !px-3 !text-xs"
+                        >
+                          Match
+                        </Link>
+                      ) : null}
+                      <Link
+                        href={`/admin/cases/${encodeURIComponent(row.caseId)}`}
+                        className="lp-btn lp-btn-primary lp-btn-sm !min-h-[32px] !px-3.5 !text-xs"
+                      >
+                        Open Case
+                      </Link>
+                    </>
+                  ) : (
                     <Link
-                      href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
+                      href={`/admin/users?search=${encodeURIComponent(row.subjectName)}`}
                       className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[32px] !px-3 !text-xs"
                     >
-                      Match
+                      View User
                     </Link>
-                  ) : null}
-                  <Link
-                    href={`/admin/cases/${encodeURIComponent(row.caseId)}`}
-                    className="lp-btn lp-btn-primary lp-btn-sm !min-h-[32px] !px-3.5 !text-xs"
-                  >
-                    Open Case
-                  </Link>
+                  )}
                 </div>
               </article>
             ))}
@@ -190,7 +194,7 @@ export function AdminQueueClient({
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {data.items.map((row) => (
                   <tr
-                    key={row.caseId}
+                    key={row.caseId || row.refCode}
                     className={`align-middle transition-colors hover:bg-[var(--bg-surface-subtle)]/35 ${
                       row.isOverdueCallback ? "bg-[#fbf3e0]/50" : ""
                     }`}
@@ -233,20 +237,31 @@ export function AdminQueueClient({
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
-                        <Link
-                          href={`/admin/cases/${encodeURIComponent(row.caseId)}`}
-                          className="lp-btn lp-btn-primary lp-btn-sm !min-h-[30px] !px-3 !text-[11px]"
-                        >
-                          Open Case
-                        </Link>
-                        {["Active", "MatchSuggested", "MemberInterested"].includes(row.state) ? (
+                        {row.caseId ? (
+                          <>
+                            <Link
+                              href={`/admin/cases/${encodeURIComponent(row.caseId)}`}
+                              className="lp-btn lp-btn-primary lp-btn-sm !min-h-[30px] !px-3 !text-[11px]"
+                            >
+                              Open Case
+                            </Link>
+                            {["Active", "MatchSuggested", "MemberInterested"].includes(row.state) ? (
+                              <Link
+                                href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
+                                className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[30px] !px-2.5 !text-[11px]"
+                              >
+                                Match
+                              </Link>
+                            ) : null}
+                          </>
+                        ) : (
                           <Link
-                            href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
-                            className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[30px] !px-2.5 !text-[11px]"
+                            href={`/admin/users?search=${encodeURIComponent(row.subjectName)}`}
+                            className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[30px] !px-3 !text-[11px]"
                           >
-                            Match
+                            View User
                           </Link>
-                        ) : null}
+                        )}
                       </div>
                     </td>
                   </tr>

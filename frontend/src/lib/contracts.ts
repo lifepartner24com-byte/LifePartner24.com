@@ -1,4 +1,10 @@
-export type StaffQueueTab = "new" | "callbacks" | "my_cases" | "stage2_review";
+export type StaffQueueTab =
+  | "registered"
+  | "new"
+  | "callbacks"
+  | "stage2_review"
+  | "active"
+  | "my_cases";
 
 export type VisibilityGroup =
   | "religion"

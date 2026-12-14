@@ -31,7 +31,7 @@ const ADMIN_NAV_GROUPS: ReadonlyArray<{
     items: [
       { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
       { href: "/admin/users", label: "Users & Profiles", icon: Users, exact: false },
-      { href: "/admin/queue", label: "Case Queue", icon: Activity, exact: false },
+      { href: "/admin/queue", label: "Member Pipeline", icon: Activity, exact: false },
     ],
   },
   {

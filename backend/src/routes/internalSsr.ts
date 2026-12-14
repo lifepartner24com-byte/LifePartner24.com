@@ -450,7 +450,9 @@ internalSsrRouter.get("/api/internal/ssr/admin/queue", async (req, res) => {
     const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
     const rawTab = String(req.query.tab ?? "new");
     const tab = (
-      ["new", "callbacks", "my_cases", "stage2_review"].includes(rawTab) ? rawTab : "new"
+      ["registered", "new", "callbacks", "my_cases", "stage2_review", "active"].includes(rawTab)
+        ? rawTab
+        : "new"
     ) as StaffQueueTab;
     const data = await getStaffQueueOverview(principal, { tab });
     applyHeaders(res, NO_STORE_HEADERS);

@@ -88,11 +88,6 @@ export function AdminUsersClient({
   // Biodata detail modal
   const [detail, setDetail] = useState<BiodataDetail | null>(null);
 
-  // Payment & Accept modal
-  const [paymentTarget, setPaymentTarget] = useState<AdminUserProfileItem | null>(null);
-  const [feeRupees, setFeeRupees] = useState("5000");
-  const [paidRupees, setPaidRupees] = useState("0");
-
   // Request changes modal
   const [changesTarget, setChangesTarget] = useState<AdminUserProfileItem | null>(null);
   const [changesNote, setChangesNote] = useState("");
@@ -183,39 +178,25 @@ export function AdminUsersClient({
     }
   };
 
-  const openPaymentModal = (item: AdminUserProfileItem) => {
-    setPaymentTarget(item);
-    setFeeRupees(String(Math.round((item.feeTotalPaise || 500000) / 100)));
-    setPaidRupees(String(Math.round((item.amountPaidPaise || 0) / 100)));
-  };
-
-  const submitPayment = async (processAction: "save" | "accept" | "reject") => {
-    if (!paymentTarget?.caseId) return;
-    setBusyId(paymentTarget.caseId);
+  const unlockBiodata = async (item: AdminUserProfileItem) => {
+    if (!item.caseId) return;
+    setBusyId(item.caseId);
     try {
       await apiRequest("/api/admin/users", {
         method: "POST",
         csrfToken,
         body: {
           action: "update_payment",
-          caseId: paymentTarget.caseId,
-          feeTotalPaise: Math.max(0, Math.round(Number(feeRupees || 0) * 100)),
-          amountPaidPaise: Math.max(0, Math.round(Number(paidRupees || 0) * 100)),
-          processAction,
+          caseId: item.caseId,
+          feeTotalPaise: item.feeTotalPaise || 500000,
+          amountPaidPaise: item.amountPaidPaise || 0,
+          processAction: "accept",
         },
       });
-      pushToast(
-        processAction === "accept"
-          ? "Payment verified & Biodata unlocked for user."
-          : processAction === "reject"
-            ? "Registration rejected."
-            : "Payment details updated.",
-        "success",
-      );
-      setPaymentTarget(null);
+      pushToast("Biodata unlocked for user.", "success");
       await loadList(data.page);
     } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Could not update payment.", "error");
+      pushToast(err instanceof Error ? err.message : "Could not unlock biodata.", "error");
     } finally {
       setBusyId(null);
     }
@@ -310,7 +291,14 @@ export function AdminUsersClient({
               return (
                 <article
                   key={`m:${item.accountId}:${item.profileId ?? "none"}`}
-                  className="space-y-2.5 p-4 text-xs"
+                  onClick={() => {
+                    if (item.profileId && busyId !== item.profileId) {
+                      void openBiodata(item.profileId);
+                    }
+                  }}
+                  className={`space-y-2.5 p-4 text-xs transition ${
+                    item.profileId ? "cursor-pointer hover:bg-[var(--bg-surface-subtle)]/40" : ""
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -340,11 +328,7 @@ export function AdminUsersClient({
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                     <div className="text-[11px]">
                       {item.caseId ? (
-                        <button
-                          type="button"
-                          onClick={() => openPaymentModal(item)}
-                          className="text-left"
-                        >
+                        <>
                           <span className="font-semibold text-[var(--ink-primary)] tabular-nums">
                             {item.paymentStatus} · {formatInrFromPaise(item.amountPaidPaise)}
                           </span>
@@ -352,40 +336,22 @@ export function AdminUsersClient({
                             {" "}
                             / Pending {formatInrFromPaise(item.amountPendingPaise)}
                           </span>
-                        </button>
+                        </>
                       ) : (
                         <span className="text-[var(--ink-muted)]">No profile submitted yet</span>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      {item.caseId ? (
-                        <button
-                          type="button"
-                          onClick={() => openPaymentModal(item)}
-                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-primary)]"
-                        >
-                          Payment
-                        </button>
-                      ) : null}
-                      {item.profileId ? (
-                        <button
-                          type="button"
-                          disabled={busyId === item.profileId}
-                          onClick={() => void openBiodata(item.profileId!)}
-                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-secondary)] disabled:opacity-50"
-                        >
-                          Biodata
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => setManageTarget(item)}
-                        className="rounded-lg bg-[var(--ink-primary)] px-2.5 py-1 text-[11px] font-medium text-white"
-                      >
-                        Manage
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setManageTarget(item);
+                      }}
+                      className="rounded-lg bg-[var(--ink-primary)] px-3 py-1 text-[11px] font-medium text-white"
+                    >
+                      Manage
+                    </button>
                   </div>
                 </article>
               );
@@ -425,7 +391,14 @@ export function AdminUsersClient({
                   return (
                     <tr
                       key={`${item.accountId}:${item.profileId ?? "none"}`}
-                      className="align-middle transition-colors hover:bg-[var(--bg-surface-subtle)]/35"
+                      onClick={() => {
+                        if (item.profileId && busyId !== item.profileId) {
+                          void openBiodata(item.profileId);
+                        }
+                      }}
+                      className={`align-middle transition-colors hover:bg-[var(--bg-surface-subtle)]/35 ${
+                        item.profileId ? "cursor-pointer" : ""
+                      }`}
                     >
                       <td className="px-4 py-3">
                         <p className="font-semibold text-[var(--ink-primary)]">
@@ -454,19 +427,14 @@ export function AdminUsersClient({
 
                       <td className="px-4 py-3 whitespace-nowrap">
                         {item.caseId ? (
-                          <button
-                            type="button"
-                            onClick={() => openPaymentModal(item)}
-                            className="text-left group"
-                            title="Update payment & accept"
-                          >
-                            <p className="text-xs font-semibold text-[var(--ink-primary)] tabular-nums group-hover:underline">
+                          <div>
+                            <p className="text-xs font-semibold text-[var(--ink-primary)] tabular-nums">
                               {item.paymentStatus} · {formatInrFromPaise(item.amountPaidPaise)}
                             </p>
                             <p className="mt-0.5 text-[11px] text-[var(--ink-muted)] tabular-nums">
                               Pending: {formatInrFromPaise(item.amountPendingPaise)}
                             </p>
-                          </button>
+                          </div>
                         ) : (
                           <span className="text-[var(--ink-muted)]">—</span>
                         )}
@@ -484,31 +452,13 @@ export function AdminUsersClient({
                       </td>
 
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-3 text-xs">
-                          {item.caseId ? (
-                            <button
-                              type="button"
-                              onClick={() => openPaymentModal(item)}
-                              className="font-medium text-[var(--ink-primary)] underline-offset-4 hover:underline"
-                            >
-                              Payment
-                            </button>
-                          ) : null}
-
-                          {item.profileId ? (
-                            <button
-                              type="button"
-                              disabled={busyId === item.profileId}
-                              onClick={() => void openBiodata(item.profileId!)}
-                              className="font-medium text-[var(--ink-secondary)] underline-offset-4 hover:text-[var(--ink-primary)] hover:underline disabled:opacity-50"
-                            >
-                              Biodata
-                            </button>
-                          ) : null}
-
+                        <div className="flex items-center justify-end gap-2 text-xs">
                           <button
                             type="button"
-                            onClick={() => setManageTarget(item)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setManageTarget(item);
+                            }}
                             className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] transition hover:border-[var(--ink-primary)]"
                           >
                             Manage
@@ -651,75 +601,6 @@ export function AdminUsersClient({
         </div>
       ) : null}
 
-      {paymentTarget ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Update payment and unlock biodata"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="lp-card w-full max-w-md space-y-4 p-6">
-            <h2 className="font-display text-2xl font-semibold text-[#303039]">
-              Payment &amp; Registration — {paymentTarget.subjectName ?? paymentTarget.fullName}
-            </h2>
-            <p className="text-xs text-[var(--ink-secondary)]">
-              Ref: <span className="font-mono font-semibold">{paymentTarget.refCode ?? "—"}</span>
-            </p>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <label className="lp-label">
-                Registration Fee (₹)
-                <input
-                  type="number"
-                  min={0}
-                  value={feeRupees}
-                  onChange={(e) => setFeeRupees(e.target.value)}
-                  className="lp-input mt-1"
-                />
-              </label>
-              <label className="lp-label">
-                Amount Paid (₹)
-                <input
-                  type="number"
-                  min={0}
-                  value={paidRupees}
-                  onChange={(e) => setPaidRupees(e.target.value)}
-                  className="lp-input mt-1"
-                />
-              </label>
-            </div>
-            <p className="text-xs font-medium text-[var(--ink-secondary)] tabular-nums">
-              Amount Pending: ₹
-              {Math.max(0, Number(feeRupees || 0) - Number(paidRupees || 0)).toLocaleString("en-IN")}
-            </p>
-            <div className="flex flex-wrap justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setPaymentTarget(null)}
-                className="lp-btn-quiet px-3.5 py-2 text-xs"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={busyId === paymentTarget.caseId}
-                onClick={() => void submitPayment("save")}
-                className="lp-btn-quiet px-3.5 py-2 text-xs"
-              >
-                Save Payment
-              </button>
-              <button
-                type="button"
-                disabled={busyId === paymentTarget.caseId}
-                onClick={() => void submitPayment("accept")}
-                className="lp-btn-primary px-4 py-2 text-xs"
-              >
-                Accept &amp; Unlock Biodata
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {changesTarget?.caseId ? (
         <div
           role="dialog"
@@ -793,20 +674,22 @@ export function AdminUsersClient({
             </div>
 
             <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-xl border border-[var(--border-subtle)]">
-              {manageTarget.caseId ? (
+              {manageTarget.caseId &&
+              ["Submitted", "PendingCall", "CallAttempted", "ConsentVerified", "Approved"].includes(
+                manageTarget.caseState ?? "",
+              ) ? (
                 <button
                   type="button"
+                  disabled={busyId === manageTarget.caseId}
                   onClick={() => {
                     const target = manageTarget;
                     setManageTarget(null);
-                    openPaymentModal(target);
+                    void unlockBiodata(target);
                   }}
                   className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#8a6d1c] transition hover:bg-[#fbf6e8]"
                 >
-                  <span>Update Payment &amp; Accept</span>
-                  <span className="font-medium opacity-80">
-                    {manageTarget.paymentStatus} ({formatInrFromPaise(manageTarget.amountPaidPaise)})
-                  </span>
+                  <span>Accept &amp; Unlock Biodata</span>
+                  <span className="font-medium opacity-80">Open Stage 2</span>
                 </button>
               ) : null}
 

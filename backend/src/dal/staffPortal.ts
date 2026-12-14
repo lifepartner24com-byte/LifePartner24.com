@@ -14,7 +14,13 @@ import {
   type StaffPrincipal,
 } from "./types";
 
-export type StaffQueueTab = "new" | "callbacks" | "my_cases" | "stage2_review";
+export type StaffQueueTab =
+  | "registered"
+  | "new"
+  | "callbacks"
+  | "stage2_review"
+  | "active"
+  | "my_cases";
 
 function decryptAdminPhone(
   accountId: string,
@@ -36,6 +42,49 @@ export async function getStaffQueueOverview(
   const limit = Math.min(Math.max(input.limit ?? 30, 1), 100);
   const tab = input.tab ?? "new";
 
+  if (tab === "registered") {
+    assertStaffPermission(principal, "P01");
+    const [accounts, existingProfiles] = await Promise.all([
+      cols.accounts.findAll(
+        { deletedAt: null },
+        { sort: { createdAt: -1 }, limit: 200 },
+      ),
+      cols.profiles.findAll({ deletedAt: null }, { projection: { accountId: 1 } }),
+    ]);
+    const accountsWithProfile = new Set(existingProfiles.map((p) => p.accountId));
+    const registeredOnly = accounts
+      .filter((a) => !accountsWithProfile.has(a.id))
+      .slice(0, limit);
+
+    return {
+      tab,
+      openAlertsCount: 0,
+      items: registeredOnly.map((a) => ({
+        caseId: "",
+        refCode: a.id.slice(0, 8),
+        state: "Registered",
+        callAttempts: 0,
+        nextCallbackAt: null,
+        slaDueAt: a.createdAt,
+        createdAt: a.createdAt,
+        assignedDeskId: null,
+        assignedMatchmakerId: null,
+        profileId: "",
+        subjectName: a.fullName,
+        relationship: a.emailEnc
+          ? decryptField("accounts", "email_enc", a.id, asBuffer(a.emailEnc))
+          : "Account",
+        gender: a.status,
+        phoneLast4: a.phoneLast4,
+        phoneE164: decryptAdminPhone(a.id, a.phoneEnc, a.phoneLast4),
+        lastCallOutcome: null,
+        hasListingConsent: false,
+        isOverdueCallback: false,
+        isSlaBreached: false,
+      })),
+    };
+  }
+
   if (tab === "new") {
     assertStaffPermission(principal, "P01");
   } else if (tab === "callbacks") {
@@ -54,10 +103,9 @@ export async function getStaffQueueOverview(
 
   if (tab === "new") {
     caseFilter = {
-      state: { $in: ["Submitted", "DeskCallPending"] },
-      assignedDeskId: null,
+      state: { $in: ["Submitted", "DeskCallPending", "Called", "ConsentVerified", "Stage2Open"] },
     };
-    sort = { createdAt: 1, id: 1 };
+    sort = { createdAt: -1, id: 1 };
   } else if (tab === "callbacks") {
     caseFilter = {
       state: { $in: ["DeskCallPending", "Called"] },
@@ -71,6 +119,20 @@ export async function getStaffQueueOverview(
       ...(isAllScope ? {} : { assignedMatchmakerId: principal.staffId }),
     };
     sort = { updatedAt: 1, id: 1 };
+  } else if (tab === "active") {
+    caseFilter = {
+      state: {
+        $in: [
+          "Active",
+          "MatchSuggested",
+          "MemberInterested",
+          "CounterpartyFlagged",
+          "BothConsented",
+          "MeetingScheduled",
+        ],
+      },
+    };
+    sort = { updatedAt: -1, id: 1 };
   } else {
     caseFilter = {
       state: { $ne: "Closed" },

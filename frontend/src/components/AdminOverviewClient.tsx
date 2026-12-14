@@ -85,7 +85,7 @@ export function AdminOverviewClient({ metrics }: { metrics: AdminDashboardMetric
             <ArrowRight className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
           </Link>
           <Link href="/admin/queue" className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[38px] justify-center !px-3">
-            Case Queue
+            Member Pipeline
           </Link>
         </div>
       </header>
