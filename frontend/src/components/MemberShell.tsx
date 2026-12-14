@@ -9,6 +9,7 @@ import {
   HeartHandshake,
   Home,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   Settings,
@@ -22,10 +23,12 @@ import { ThreadSnapSpinner, WeddingRingsSpinner } from "./UiPrimitives";
 export function MemberShell({
   csrfToken,
   unreadNotifications = 0,
+  requiresStage1 = false,
   children,
 }: {
   csrfToken: string;
   unreadNotifications?: number;
+  requiresStage1?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -107,7 +110,7 @@ export function MemberShell({
           className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#19181f]/90 via-[#19181f]/75 via-55% to-transparent"
         />
         <div className="relative z-10 flex h-16 items-center border-b border-white/10 px-5">
-          <Link href="/" className="inline-flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5">
             <Image
               src="/brand/logo.jpg"
               alt="Lifepartner24 Matrimony logo"
@@ -124,7 +127,7 @@ export function MemberShell({
                 Member Portal
               </span>
             </span>
-          </Link>
+          </div>
         </div>
 
         <nav
@@ -141,6 +144,24 @@ export function MemberShell({
                   const Icon = item.icon;
                   const active = isActive(item.href);
                   const isPending = pendingHref === item.href;
+                  const locked = requiresStage1 && item.href !== "/account/profiles/new";
+                  if (locked) {
+                    return (
+                      <li key={item.href}>
+                        <div
+                          aria-disabled="true"
+                          title="Complete Stage 1 profile details first"
+                          className="flex cursor-not-allowed items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-white/40"
+                        >
+                          <span className="flex items-center gap-3">
+                            <Icon className="h-4 w-4 shrink-0 text-white/30" aria-hidden="true" />
+                            <span>{item.label}</span>
+                          </span>
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-white/35" aria-hidden="true" />
+                        </div>
+                      </li>
+                    );
+                  }
                   return (
                     <li key={item.href}>
                       <Link
@@ -179,15 +200,21 @@ export function MemberShell({
           ))}
         </nav>
 
-        <div className="relative z-10 border-t border-white/10 p-4">
-          <Link
-            href="/"
-            className="inline-flex min-h-[38px] w-full items-center gap-2 rounded-xl border border-white/25 bg-[#19181f]/65 px-3 py-2 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition hover:bg-white/20"
-          >
-            <Home className="h-3.5 w-3.5 text-[#ded1a3]" aria-hidden="true" />
-            <span>Public Website</span>
-          </Link>
-        </div>
+        {!requiresStage1 ? (
+          <div className="relative z-10 border-t border-white/10 p-4">
+            <Link
+              href="/"
+              className="inline-flex min-h-[38px] w-full items-center gap-2 rounded-xl border border-white/25 bg-[#19181f]/65 px-3 py-2 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition hover:bg-white/20"
+            >
+              <Home className="h-3.5 w-3.5 text-[#ded1a3]" aria-hidden="true" />
+              <span>Public Website</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="relative z-10 border-t border-white/10 p-4 text-[11px] leading-relaxed text-white/75">
+            Complete your Stage 1 profile details to unlock the rest of your portal.
+          </div>
+        )}
       </aside>
 
       {/* Main Column */}
@@ -219,9 +246,11 @@ export function MemberShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <Link href="/" className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[36px] !px-3 !text-xs sm:hidden">
-                Home
-              </Link>
+              {!requiresStage1 ? (
+                <Link href="/" className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[36px] !px-3 !text-xs sm:hidden">
+                  Home
+                </Link>
+              ) : null}
               <button
                 type="button"
                 disabled={loggingOut}
@@ -258,6 +287,22 @@ export function MemberShell({
                       {section.items.map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
+                        const locked = requiresStage1 && item.href !== "/account/profiles/new";
+                        if (locked) {
+                          return (
+                            <div
+                              key={item.href}
+                              aria-disabled="true"
+                              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]/60 px-3 py-2 text-xs font-medium text-[var(--ink-muted)] opacity-60"
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{item.label}</span>
+                              </span>
+                              <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            </div>
+                          );
+                        }
                         return (
                           <Link
                             key={item.href}
@@ -296,7 +341,7 @@ export function MemberShell({
           ) : null}
         </header>
 
-        <main id="main-content" className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
+        <main id="main-content" className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-3.5 py-4 sm:px-6 sm:py-7 lg:px-8">
           {pendingHref || loggingOut ? (
             <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[#faf9f1]/55 backdrop-blur-[2px] lg:left-64">
               <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-6 py-4 shadow-[var(--shadow-elevated)]">

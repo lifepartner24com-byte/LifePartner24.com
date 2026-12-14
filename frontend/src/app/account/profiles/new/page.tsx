@@ -168,6 +168,7 @@ export default async function ProfilePage() {
     <MemberShell
       csrfToken={draftRes.csrfToken}
       unreadNotifications={draftRes.unreadNotificationsCount}
+      requiresStage1
     >
       <Stage1IntakeWizard
         csrfToken={draftRes.csrfToken}

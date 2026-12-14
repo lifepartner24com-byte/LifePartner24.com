@@ -39,6 +39,35 @@ function approximateAgeFromBirthYm(birthYm: number, nowMs: number): number {
   return Math.floor((curYm - birthYm) / 100);
 }
 
+function decryptHoroscopeFields(
+  bio:
+    | {
+        profileId: string;
+        gotraEnc?: unknown;
+        nakshatraEnc?: unknown;
+        rashiEnc?: unknown;
+        doshamEnc?: unknown;
+      }
+    | null
+    | undefined,
+): MatchProfileInput["horoscope"] | undefined {
+  if (!bio) return undefined;
+  const dec = (col: string, val: unknown): string | null => {
+    if (!val) return null;
+    try {
+      return decryptField("profile_biodata", col, bio.profileId, asBuffer(val as Buffer));
+    } catch {
+      return null;
+    }
+  };
+  const gotra = dec("gotra_enc", bio.gotraEnc);
+  const nakshatra = dec("nakshatra_enc", bio.nakshatraEnc);
+  const rashi = dec("rashi_enc", bio.rashiEnc);
+  const dosham = dec("dosham_enc", bio.doshamEnc);
+  if (!gotra && !nakshatra && !rashi && !dosham) return undefined;
+  return { gotra, nakshatra, rashi, dosham };
+}
+
 export async function findAndRankMatches(
   principal: StaffPrincipal,
   caseId: string,
@@ -165,6 +194,7 @@ export async function findAndRankMatches(
     smoking: profileA.smoking,
     drinking: profileA.drinking,
     activatedAt: profileA.activatedAt ?? profileA.createdAt,
+    horoscope: decryptHoroscopeFields(biodataA),
   };
 
   const aPrefs: MatchPreferencesInput = {
@@ -231,6 +261,7 @@ export async function findAndRankMatches(
         smoking: prof.smoking,
         drinking: prof.drinking,
         activatedAt: prof.activatedAt ?? prof.createdAt,
+        horoscope: decryptHoroscopeFields(cBio),
       },
       prefs: {
         ageMin: cPrefs.ageMin,

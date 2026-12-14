@@ -33,6 +33,10 @@ export default async function MemberSuggestionsPage({
     throw err;
   }
 
+  if (payload.dashboard.profiles.length === 0) {
+    redirect("/account/profiles/new");
+  }
+
   const casesWithOpen = payload.dashboard.profiles
     .filter((p) => p.caseId && p.caseState !== "Closed")
     .map((p) => ({

@@ -117,16 +117,16 @@ export function MemberSettingsClient({
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <header className="lp-card p-6 sm:p-8">
+    <div className="mx-auto max-w-3xl space-y-4 sm:space-y-6">
+      <header className="lp-card p-4 sm:p-8">
         <p className="lp-eyebrow">Member Account</p>
-        <h1 className="mt-1 !text-3xl">Account Settings &amp; Security</h1>
+        <h1 className="mt-0.5 !text-2xl sm:mt-1 sm:!text-3xl">Account Settings &amp; Security</h1>
       </header>
 
-      <form onSubmit={(e) => void saveAccount(e)} className="lp-card space-y-4 p-6 sm:p-8">
+      <form onSubmit={(e) => void saveAccount(e)} className="lp-card space-y-4 p-4 sm:p-8">
         <div className="flex items-center gap-2">
           <UserRound className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
-          <h2 className="!text-xl">Account Information</h2>
+          <h2 className="!text-lg sm:!text-xl">Account Information</h2>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -179,11 +179,11 @@ export function MemberSettingsClient({
         </div>
       </form>
 
-      <form onSubmit={(e) => void changePassword(e)} className="lp-card space-y-4 p-6 sm:p-8">
+      <form onSubmit={(e) => void changePassword(e)} className="lp-card space-y-4 p-4 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
-            <h2 className="!text-xl">{hasPassword ? "Change Password" : "Set Account Password"}</h2>
+            <h2 className="!text-lg sm:!text-xl">{hasPassword ? "Change Password" : "Set Account Password"}</h2>
           </div>
           <Link
             href="/account/sessions"
@@ -295,11 +295,11 @@ export function MemberSettingsClient({
 
       <form
         onSubmit={(e) => void deleteAccount(e)}
-        className="lp-card space-y-4 border-rose-200 bg-rose-50/40 p-6 sm:p-8"
+        className="lp-card space-y-4 border-rose-200 bg-rose-50/40 p-4 sm:p-8"
       >
         <div className="flex items-center gap-2 text-rose-800">
           <Trash2 className="h-4 w-4" aria-hidden="true" />
-          <h2 className="!text-xl text-rose-900">Delete Account Permanently</h2>
+          <h2 className="!text-lg text-rose-900 sm:!text-xl">Delete Account Permanently</h2>
         </div>
         <p className="text-sm text-[var(--ink-secondary)]">
           This permanently deletes your account, all matrimonial profiles, biodata, partner

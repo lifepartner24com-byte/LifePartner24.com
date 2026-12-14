@@ -88,14 +88,14 @@ export function AdminLedgerClient({
   };
 
   return (
-    <div className="space-y-6">
-      <header className="border-b border-[var(--border-subtle)] pb-5">
-        <div className="flex items-start gap-3">
+    <div className="space-y-4 sm:space-y-6">
+      <header className="border-b border-[var(--border-subtle)] pb-4 sm:pb-5">
+        <div className="flex items-start gap-2.5 sm:gap-3">
           <Receipt className="mt-1 h-5 w-5 shrink-0 text-[var(--accent-gold-text)]" aria-hidden="true" />
           <div>
             <p className="lp-eyebrow">Offline Payments</p>
-            <h1 className="mt-1 !text-3xl">Payment Receipts</h1>
-            <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+            <h1 className="mt-0.5 !text-2xl sm:mt-1 sm:!text-3xl">Payment Receipts</h1>
+            <p className="mt-1 text-xs text-[var(--ink-secondary)] sm:text-sm">
               Store Cash and UPI payment receipts from registered users. Receipts automatically update
               the user&apos;s Amount Paid in Users &amp; Profiles.
             </p>
@@ -103,11 +103,11 @@ export function AdminLedgerClient({
         </div>
       </header>
 
-      <form onSubmit={(e) => void recordReceipt(e)} className="lp-card space-y-4 p-6">
-        <h2 className="font-display text-xl font-semibold text-[#303039]">Add Payment Receipt</h2>
+      <form onSubmit={(e) => void recordReceipt(e)} className="lp-card space-y-3.5 p-4 sm:space-y-4 sm:p-6">
+        <h2 className="font-display text-lg font-semibold text-[#303039] sm:text-xl">Add Payment Receipt</h2>
 
-        <div className="grid gap-4 text-xs sm:grid-cols-3">
-          <label className="lp-label block">
+        <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 sm:gap-4">
+          <label className="lp-label col-span-2 block sm:col-span-1">
             User / Registration
             <select
               value={caseId}
@@ -191,7 +191,7 @@ export function AdminLedgerClient({
         <button
           type="submit"
           disabled={busy === "record" || !caseId}
-          className="lp-btn-primary px-5 py-2.5 text-xs"
+          className="lp-btn-primary w-full px-5 py-2.5 text-xs sm:w-auto"
         >
           {busy === "record" ? "Saving..." : "Save Receipt"}
         </button>
@@ -203,85 +203,145 @@ export function AdminLedgerClient({
           description="Receipts added above or via Users & Profiles will appear here."
         />
       ) : (
-        <div className="lp-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E6E1D3] bg-[#F1EFE4] text-[#303039]">
-                <tr>
-                  <th scope="col" className="px-4 py-3 font-semibold">
-                    Receipt # &amp; User
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
-                    Amount
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
-                    Mode &amp; Reference
-                  </th>
-                  <th scope="col" className="px-4 py-3 font-semibold">
-                    Status
-                  </th>
-                  <th scope="col" className="px-4 py-3 text-right font-semibold">
-                    Action
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E6E1D3]">
-                {data.entries.map((entry) => (
-                  <tr key={entry.id}>
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-[#303039]">
-                        {entry.subjectName ?? "Member"}{" "}
-                        <span className="font-mono text-[11px] font-normal text-[#69686A]">
-                          ({entry.refCode})
-                        </span>
-                      </p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#69686A]">
-                        {entry.receiptNo ?? "—"} · {formatIstDateTime(entry.recordedAt)}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-[#303039] tabular-nums">
-                      {formatInrFromPaise(entry.amountPaise)}
-                    </td>
-                    <td className="px-4 py-3 text-[#303039]">
-                      <span className="uppercase">{entry.mode.replace(/_/g, " ")}</span>
-                      {entry.transactionRef ? ` · ${entry.transactionRef}` : ""}
-                      {entry.notes ? (
-                        <p className="mt-0.5 text-[11px] text-[#69686A]">{entry.notes}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`font-semibold capitalize ${
-                          entry.status === "voided"
-                            ? "text-[#b43c3c]"
-                            : "text-[#2e7d4f]"
-                        }`}
-                      >
-                        {entry.status === "voided" ? "Voided" : "Paid"}
+        <>
+          {/* Mobile card list */}
+          <div className="space-y-2.5 md:hidden">
+            {data.entries.map((entry) => (
+              <article key={entry.id} className="lp-card space-y-2.5 p-4 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[#303039]">
+                      {entry.subjectName ?? "Member"}{" "}
+                      <span className="font-mono text-[11px] font-normal text-[#69686A]">
+                        ({entry.refCode})
                       </span>
-                      {entry.voidReason ? (
-                        <p className="mt-0.5 text-[11px] text-[#69686A]">{entry.voidReason}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {entry.status !== "voided" ? (
-                        <button
-                          type="button"
-                          onClick={() => setVoidTargetId(entry.id)}
-                          className="text-xs font-medium text-[#b43c3c] underline-offset-4 hover:underline"
-                        >
-                          Void
-                        </button>
-                      ) : (
-                        <span className="text-[var(--ink-muted)]">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </p>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-[#69686A]">
+                      {entry.receiptNo ?? "—"}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-semibold text-[#303039] tabular-nums">
+                      {formatInrFromPaise(entry.amountPaise)}
+                    </p>
+                    <span
+                      className={`text-[11px] font-semibold ${
+                        entry.status === "voided" ? "text-[#b43c3c]" : "text-[#2e7d4f]"
+                      }`}
+                    >
+                      {entry.status === "voided" ? "Voided" : "Paid"}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E1D3] pt-2 text-[11px] text-[#69686A]">
+                  <div>
+                    <span className="font-medium uppercase text-[#303039]">
+                      {entry.mode.replace(/_/g, " ")}
+                    </span>
+                    {entry.transactionRef ? ` · ${entry.transactionRef}` : ""}
+                    <span> · {formatIstDateTime(entry.recordedAt)}</span>
+                  </div>
+                  {entry.status !== "voided" ? (
+                    <button
+                      type="button"
+                      onClick={() => setVoidTargetId(entry.id)}
+                      className="font-semibold text-[#b43c3c] underline underline-offset-4"
+                    >
+                      Void
+                    </button>
+                  ) : null}
+                </div>
+
+                {entry.notes ? <p className="text-[11px] text-[#69686A]">{entry.notes}</p> : null}
+                {entry.voidReason ? (
+                  <p className="text-[11px] text-[#b43c3c]">Void reason: {entry.voidReason}</p>
+                ) : null}
+              </article>
+            ))}
           </div>
-        </div>
+
+          {/* Desktop table */}
+          <div className="lp-card hidden overflow-hidden md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#E6E1D3] bg-[#F1EFE4] text-[#303039]">
+                  <tr>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Receipt # &amp; User
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Amount
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Mode &amp; Reference
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Status
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-semibold">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E6E1D3]">
+                  {data.entries.map((entry) => (
+                    <tr key={entry.id}>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-[#303039]">
+                          {entry.subjectName ?? "Member"}{" "}
+                          <span className="font-mono text-[11px] font-normal text-[#69686A]">
+                            ({entry.refCode})
+                          </span>
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] text-[#69686A]">
+                          {entry.receiptNo ?? "—"} · {formatIstDateTime(entry.recordedAt)}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-[#303039] tabular-nums">
+                        {formatInrFromPaise(entry.amountPaise)}
+                      </td>
+                      <td className="px-4 py-3 text-[#303039]">
+                        <span className="uppercase">{entry.mode.replace(/_/g, " ")}</span>
+                        {entry.transactionRef ? ` · ${entry.transactionRef}` : ""}
+                        {entry.notes ? (
+                          <p className="mt-0.5 text-[11px] text-[#69686A]">{entry.notes}</p>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`font-semibold capitalize ${
+                            entry.status === "voided"
+                              ? "text-[#b43c3c]"
+                              : "text-[#2e7d4f]"
+                          }`}
+                        >
+                          {entry.status === "voided" ? "Voided" : "Paid"}
+                        </span>
+                        {entry.voidReason ? (
+                          <p className="mt-0.5 text-[11px] text-[#69686A]">{entry.voidReason}</p>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {entry.status !== "voided" ? (
+                          <button
+                            type="button"
+                            onClick={() => setVoidTargetId(entry.id)}
+                            className="text-xs font-medium text-[#b43c3c] underline-offset-4 hover:underline"
+                          >
+                            Void
+                          </button>
+                        ) : (
+                          <span className="text-[var(--ink-muted)]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
       )}
 
       <ConfirmModal

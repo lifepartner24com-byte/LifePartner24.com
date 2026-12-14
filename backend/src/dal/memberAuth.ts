@@ -731,13 +731,18 @@ export async function getOwnAccountSummary(
   if (!row || row.deletedAt !== null) {
     throw new NotFoundError("Account not found");
   }
+  const rawPhoneE164 = decryptField("accounts", "phone_enc", row.id, asBuffer(row.phoneEnc));
+  const displayPhone =
+    row.phoneLast4 === "----" || rawPhoneE164.startsWith("pending-google-")
+      ? "Not set"
+      : rawPhoneE164;
   return {
     id: row.id,
     fullName: row.fullName,
     email: row.emailEnc ? decryptField("accounts", "email_enc", row.id, asBuffer(row.emailEnc)) : null,
-    phoneMasked: `â€¢â€¢â€¢â€¢ ${row.phoneLast4}`,
+    phoneMasked: displayPhone,
     phoneLast4: row.phoneLast4,
-    phoneE164: decryptField("accounts", "phone_enc", row.id, asBuffer(row.phoneEnc)),
+    phoneE164: rawPhoneE164,
     emailVerifiedAt: row.emailVerifiedAt ?? null,
     preferredLanguage: row.preferredLanguage,
     hasPassword: Boolean(row.passwordHash),

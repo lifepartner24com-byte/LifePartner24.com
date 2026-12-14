@@ -117,6 +117,29 @@ export async function countUnreadMemberNotifications(
   });
 }
 
+export async function getMemberPortalFlags(
+  principal: MemberPrincipal,
+  options: { db?: Db } = {},
+): Promise<{ unreadNotificationsCount: number; hasStage1Profile: boolean }> {
+  const db = options.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const [unreadNotificationsCount, profileCount] = await Promise.all([
+    cols.notifications.countDocuments({
+      accountId: principal.accountId,
+      channel: "in_app",
+      readAt: null,
+    }),
+    cols.profiles.countDocuments({
+      accountId: principal.accountId,
+      deletedAt: null,
+    }),
+  ]);
+  return {
+    unreadNotificationsCount,
+    hasStage1Profile: profileCount > 0,
+  };
+}
+
 export async function getMemberDashboard(
   principal: MemberPrincipal,
   options: { db?: Db } = {},
@@ -1702,6 +1725,15 @@ export async function deleteOwnAccountCompletely(
         txCols.partnerPreferences.deleteMany({ profileId: { $in: profileIds } }),
         txCols.profileVisibility.deleteMany({ profileId: { $in: profileIds } }),
         txCols.profileSearch.deleteMany({ profileId: { $in: profileIds } }),
+        txCols.profileShortlists.deleteMany({
+          $or: [{ profileId: { $in: profileIds } }, { targetProfileId: { $in: profileIds } }],
+        }),
+        txCols.profileViews.deleteMany({
+          $or: [
+            { viewerProfileId: { $in: profileIds } },
+            { targetProfileId: { $in: profileIds } },
+          ],
+        }),
         txCols.duplicateFlags.deleteMany({
           $or: [{ profileId: { $in: profileIds } }, { otherProfileId: { $in: profileIds } }],
         }),

@@ -307,4 +307,14 @@ export async function ensureIndexes(db: Db): Promise<void> {
     { locale: 1, published: 1, updatedAt: -1 },
     { name: "ix_success_stories" },
   );
+
+  await db.collection("profile_shortlists").createIndexes([
+    { key: { profileId: 1, targetProfileId: 1 }, unique: true, name: "ux_profile_shortlist" },
+    { key: { accountId: 1 }, name: "ix_profile_shortlist_account" },
+  ]);
+
+  await db.collection("profile_views").createIndexes([
+    { key: { viewerProfileId: 1, targetProfileId: 1 }, unique: true, name: "ux_profile_view" },
+    { key: { targetProfileId: 1, viewedAt: -1 }, name: "ix_profile_views_target" },
+  ]);
 }

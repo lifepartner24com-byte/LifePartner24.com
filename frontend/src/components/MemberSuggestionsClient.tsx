@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Clock, Eye, Heart, HeartHandshake, X } from "lucide-react";
+import { Bookmark, Check, Clock, Eye, Heart, HeartHandshake, SlidersHorizontal, X } from "lucide-react";
 import type {
   FindMatchesPayload,
   MemberMatchRequestItem,
@@ -39,8 +39,11 @@ export function MemberSuggestionsClient({
   findMatches: FindMatchesPayload;
 }) {
   const { pushToast } = useAppShell();
-  const [tab, setTab] = useState<"browse" | "incoming">(
+  const [tab, setTab] = useState<"browse" | "shortlisted" | "views" | "incoming">(
     findMatches.incomingRequests.length > 0 ? "incoming" : "browse",
+  );
+  const [shortlistedIds, setShortlistedIds] = useState<Set<string>>(
+    () => new Set(findMatches.shortlistedIds ?? []),
   );
   const [sentMap, setSentMap] = useState<Map<string, { actionType: string; status: string }>>(
     () =>
@@ -65,6 +68,29 @@ export function MemberSuggestionsClient({
   const [eduFilter, setEduFilter] = useState("");
   const [occFilter, setOccFilter] = useState("");
   const [maritalFilter, setMaritalFilter] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+
+  const activeFilterCount = [
+    minAge,
+    maxAge,
+    minHeight,
+    cityFilter,
+    tongueFilter,
+    eduFilter,
+    occFilter,
+    maritalFilter,
+  ].filter(Boolean).length;
+
+  const clearFilters = () => {
+    setMinAge("");
+    setMaxAge("");
+    setMinHeight("");
+    setCityFilter("");
+    setTongueFilter("");
+    setEduFilter("");
+    setOccFilter("");
+    setMaritalFilter("");
+  };
 
   const filteredProfiles = useMemo(() => {
     return findMatches.eligibleProfiles.filter((p) => {
@@ -124,6 +150,49 @@ export function MemberSuggestionsClient({
     }
   };
 
+  const toggleShortlist = async (targetProfileId: string) => {
+    if (!selectedCaseId) return;
+    setBusyId(targetProfileId);
+    try {
+      const res = await apiRequest<{ shortlisted: boolean }>("/api/account/find-matches/shortlist", {
+        method: "POST",
+        csrfToken,
+        body: { caseId: selectedCaseId, targetProfileId },
+      });
+      setShortlistedIds((prev) => {
+        const next = new Set(prev);
+        if (res.shortlisted) next.add(targetProfileId);
+        else next.delete(targetProfileId);
+        return next;
+      });
+      pushToast(
+        res.shortlisted ? "Added to Shortlisted Profiles." : "Removed from Shortlisted Profiles.",
+        "success",
+      );
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Could not update shortlist.", "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openProfile = (p: PublicMatchProfileCard) => {
+    setViewProfile(p);
+    if (selectedCaseId) {
+      void apiRequest("/api/account/find-matches/view", {
+        method: "POST",
+        csrfToken,
+        body: { caseId: selectedCaseId, targetProfileId: p.profileId },
+      }).catch(() => {});
+    }
+  };
+
+  const shortlistedProfiles = useMemo(
+    () => findMatches.eligibleProfiles.filter((p) => shortlistedIds.has(p.profileId)),
+    [findMatches.eligibleProfiles, shortlistedIds],
+  );
+  const profileViews = findMatches.profileViews ?? [];
+
   const respondIncoming = async (requestId: string, decision: "accept" | "reject" | "pending") => {
     setBusyId(requestId);
     try {
@@ -178,14 +247,13 @@ export function MemberSuggestionsClient({
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end">
-        <div>
+    <div className="space-y-4 sm:space-y-6">
+      <header className="flex flex-col justify-between gap-3 border-b border-[var(--border-subtle)] pb-4 sm:gap-4 sm:pb-5 lg:flex-row lg:items-end">
+        <div className="min-w-0">
           <p className="lp-eyebrow">Matchmaking</p>
-          <h1 className="mt-1 !text-3xl">Find Matches</h1>
-          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-            Browse approved profiles (personal contact details remain hidden until mutual office
-            visit).
+          <h1 className="mt-0.5 !text-2xl sm:mt-1 sm:!text-3xl">Find Matches</h1>
+          <p className="mt-1 text-xs text-[var(--ink-secondary)] sm:text-sm">
+            Browse approved profiles. Personal contact details stay hidden until mutual office visit.
           </p>
           {casesWithOpen.length > 1 ? (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -206,11 +274,11 @@ export function MemberSuggestionsClient({
           ) : null}
         </div>
 
-        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+        <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:inline-flex sm:w-auto sm:shrink-0 sm:items-center">
           <button
             type="button"
             onClick={() => setTab("browse")}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-center text-xs font-medium transition ${
               tab === "browse"
                 ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
                 : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -220,14 +288,36 @@ export function MemberSuggestionsClient({
           </button>
           <button
             type="button"
+            onClick={() => setTab("shortlisted")}
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-center text-xs font-medium transition ${
+              tab === "shortlisted"
+                ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            }`}
+          >
+            Shortlisted ({shortlistedProfiles.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("views")}
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-center text-xs font-medium transition ${
+              tab === "views"
+                ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
+                : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            }`}
+          >
+            Views ({profileViews.length})
+          </button>
+          <button
+            type="button"
             onClick={() => setTab("incoming")}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-center text-xs font-medium transition ${
               tab === "incoming"
                 ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
                 : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
-            Incoming Requests ({incoming.length})
+            Requests ({incoming.length})
           </button>
         </div>
       </header>
@@ -240,9 +330,40 @@ export function MemberSuggestionsClient({
           actionLabel="Back to Overview"
         />
       ) : tab === "browse" ? (
-        <div className="space-y-5">
+        <div className="space-y-4 sm:space-y-5">
+          {/* Mobile filter toggle */}
+          <div className="flex items-center justify-between gap-2 sm:hidden">
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              aria-expanded={showFilters}
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--ink-primary)]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-gold-text)]" aria-hidden="true" />
+              <span>{showFilters ? "Hide Filters" : "Filters"}</span>
+              {activeFilterCount > 0 ? (
+                <span className="rounded-full bg-[var(--accent-gold-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-gold-text)]">
+                  {activeFilterCount}
+                </span>
+              ) : null}
+            </button>
+            {activeFilterCount > 0 ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="text-xs font-medium text-[var(--accent-gold-text)] underline underline-offset-4"
+              >
+                Clear all
+              </button>
+            ) : null}
+          </div>
+
           {/* Filters */}
-          <section className="lp-card grid gap-3 p-4 text-xs sm:grid-cols-4 lg:grid-cols-8">
+          <section
+            className={`lp-card gap-2.5 p-3 text-xs sm:grid sm:grid-cols-4 sm:gap-3 sm:p-4 ${
+              showFilters ? "grid grid-cols-2" : "hidden"
+            }`}
+          >
             <input
               type="number"
               min={18}
@@ -317,11 +438,11 @@ export function MemberSuggestionsClient({
               description="Try adjusting your age, city, education, or occupation filters."
             />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
               {filteredProfiles.map((p) => {
                 const sent = sentMap.get(p.profileId);
                 return (
-                  <article key={p.profileId} className="lp-card flex flex-col justify-between p-5">
+                  <article key={p.profileId} className="lp-card flex flex-col justify-between p-4 sm:p-5">
                     <div>
                       <div className="flex items-start gap-3">
                         {p.photoUrl ? (
@@ -369,28 +490,48 @@ export function MemberSuggestionsClient({
                       </div>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                    <div className="mt-3.5 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
                       <button
                         type="button"
-                        onClick={() => setViewProfile(p)}
+                        onClick={() => openProfile(p)}
                         className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[34px] !px-3 !text-xs"
                       >
                         <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>View</span>
                       </button>
 
+                      <button
+                        type="button"
+                        disabled={busyId === p.profileId}
+                        onClick={() => void toggleShortlist(p.profileId)}
+                        title={shortlistedIds.has(p.profileId) ? "Remove shortlist" : "Shortlist"}
+                        aria-label={
+                          shortlistedIds.has(p.profileId)
+                            ? "Remove from shortlisted profiles"
+                            : "Shortlist profile"
+                        }
+                        className={`inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-xl border transition ${
+                          shortlistedIds.has(p.profileId)
+                            ? "border-[var(--accent-gold)] bg-[var(--accent-gold-soft)] text-[var(--accent-gold-text)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-subtle)]"
+                        }`}
+                      >
+                        <Bookmark
+                          className={`h-3.5 w-3.5 ${shortlistedIds.has(p.profileId) ? "fill-current" : ""}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
                       {sent ? (
                         sent.status === "mutual_acceptance" ? (
-                          <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[#e8f5ee] px-2.5 py-1.5 text-[11px] font-semibold text-[#2e7d4f]">
-                            <HeartHandshake className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>You Have Been Matched!</span>
+                          <span className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#e8f5ee] px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap text-[#2e7d4f]">
+                            <HeartHandshake className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Matched</span>
                           </span>
                         ) : (
-                          <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-[#fdf2f6] px-2.5 py-1.5 text-[11px] font-semibold text-[#d82c72]">
-                            <Heart className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                            <span>
-                              {sent.status === "rejected" ? "Declined" : "Requested Match"}
-                            </span>
+                          <span className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#fdf2f6] px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap text-[#d82c72]">
+                            <Heart className="h-3.5 w-3.5 shrink-0 fill-current" aria-hidden="true" />
+                            <span>{sent.status === "rejected" ? "Declined" : "Requested"}</span>
                           </span>
                         )
                       ) : (
@@ -398,7 +539,7 @@ export function MemberSuggestionsClient({
                           type="button"
                           disabled={busyId === p.profileId}
                           onClick={() => void sendMatchAction(p.profileId, "like")}
-                          className="lp-btn lp-btn-primary lp-btn-sm ml-auto !min-h-[34px] !px-4 !text-xs"
+                          className="lp-btn lp-btn-primary lp-btn-sm ml-auto !min-h-[34px] !px-3.5 !text-xs"
                         >
                           <Heart className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Like</span>
@@ -411,6 +552,151 @@ export function MemberSuggestionsClient({
             </div>
           )}
         </div>
+      ) : tab === "shortlisted" ? (
+        shortlistedProfiles.length === 0 ? (
+          <EmptyStateCard
+            title="No shortlisted profiles yet"
+            description="Tap Shortlist on any profile in Browse to save it here for later review."
+          />
+        ) : (
+          <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {shortlistedProfiles.map((p) => {
+              const sent = sentMap.get(p.profileId);
+              return (
+                <article key={p.profileId} className="lp-card flex flex-col justify-between p-4 sm:p-5">
+                  <div>
+                    <div className="flex items-start gap-3">
+                      {p.photoUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={p.photoUrl}
+                          alt={p.displayName}
+                          className="h-16 w-16 shrink-0 rounded-xl object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-subtle)] text-xs font-semibold text-[var(--ink-muted)]">
+                          No Photo
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h2 className="truncate font-display text-lg font-semibold text-[var(--ink-primary)]">
+                            {p.displayName}
+                          </h2>
+                          <span className="shrink-0 font-mono text-[10px] text-[var(--ink-muted)]">
+                            {p.refCode}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--ink-secondary)]">
+                          {p.ageYears} yrs · {formatHeightCm(p.heightCm)} ·{" "}
+                          <span className="capitalize">{p.maritalStatus.replaceAll("_", " ")}</span>
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-[var(--ink-muted)]">
+                          {[p.currentCity, p.motherTongueLabel].filter(Boolean).join(" · ") || "—"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 space-y-1 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--ink-secondary)]">
+                      <p className="truncate">
+                        <span className="font-medium text-[var(--ink-primary)]">Education:</span>{" "}
+                        {p.educationSummary ?? "—"}
+                      </p>
+                      <p className="truncate">
+                        <span className="font-medium text-[var(--ink-primary)]">Occupation:</span>{" "}
+                        {p.occupationSummary ?? "—"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => openProfile(p)}
+                      className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[34px] !px-3 !text-xs"
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>View</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === p.profileId}
+                      onClick={() => void toggleShortlist(p.profileId)}
+                      className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[34px] !px-3 !text-xs"
+                    >
+                      <Bookmark className="h-3.5 w-3.5 fill-current text-[var(--accent-gold-text)]" aria-hidden="true" />
+                      <span>Remove</span>
+                    </button>
+                    {sent ? (
+                      <span className="ml-auto text-[11px] font-semibold text-[#d82c72]">
+                        {sent.status === "mutual_acceptance" ? "Matched" : "Requested"}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyId === p.profileId}
+                        onClick={() => void sendMatchAction(p.profileId, "like")}
+                        className="lp-btn lp-btn-primary lp-btn-sm ml-auto !min-h-[34px] !px-3 !text-xs"
+                      >
+                        <Heart className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Like</span>
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      ) : tab === "views" ? (
+        profileViews.length === 0 ? (
+          <EmptyStateCard
+            title="No profile views yet"
+            description="When approved members view your profile in Find Matches, they will appear here."
+          />
+        ) : (
+          <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {profileViews.map((v) => (
+              <article key={v.viewerProfileId} className="lp-card flex flex-col justify-between p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  {v.profile.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={v.profile.photoUrl}
+                      alt={v.profile.displayName}
+                      className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-subtle)] text-[11px] font-semibold text-[var(--ink-muted)]">
+                      No Photo
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate font-display text-lg font-semibold text-[var(--ink-primary)]">
+                      {v.profile.displayName}
+                    </h2>
+                    <p className="text-xs text-[var(--ink-secondary)]">
+                      {v.profile.ageYears} yrs · {v.profile.currentCity ?? "—"}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                      Viewed {formatIstDateTime(v.viewedAt)}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => openProfile(v.profile)}
+                    className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[34px] !px-3 !text-xs"
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>View Profile</span>
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )
       ) : incoming.length === 0 && curatedItems.length === 0 ? (
         <EmptyStateCard
           title="No incoming interest requests"

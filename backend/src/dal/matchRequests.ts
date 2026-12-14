@@ -185,6 +185,8 @@ export async function listFindMatchesForMember(
   eligibleProfiles: PublicMatchProfileCard[];
   incomingRequests: MemberMatchRequestItem[];
   sentRequests: Array<{ requestId: string; toProfileId: string; actionType: string; status: string }>;
+  shortlistedIds: string[];
+  profileViews: Array<{ viewerProfileId: string; viewedAt: number; profile: PublicMatchProfileCard }>;
 }> {
   if (principal.kind !== "member") throw new ForbiddenError("Member authentication required");
   const db = options.db ?? (await getDbConnection()).db;
@@ -201,11 +203,18 @@ export async function listFindMatchesForMember(
       ["Active", "MatchSuggested", "MemberInterested", "BothConsented"].includes(caseRow.state),
   );
   if (!isApproved) {
-    return { isApproved: false, eligibleProfiles: [], incomingRequests: [], sentRequests: [] };
+    return {
+      isApproved: false,
+      eligibleProfiles: [],
+      incomingRequests: [],
+      sentRequests: [],
+      shortlistedIds: [],
+      profileViews: [],
+    };
   }
 
   const targetGender = myProfile.gender === "male" ? "female" : "male";
-  const [eligibleRows, outgoingDocs, incomingDocs] = await Promise.all([
+  const [eligibleRows, outgoingDocs, incomingDocs, shortlistDocs, viewDocs] = await Promise.all([
     cols.profiles.findAll({
       gender: targetGender,
       isMatchable: 1,
@@ -223,17 +232,27 @@ export async function listFindMatchesForMember(
       candidateProfileId: myProfile.id,
       status: { $in: ["notified", "pending", "mutual_acceptance"] },
     }),
+    cols.profileShortlists.findAll({ profileId: myProfile.id }),
+    cols.profileViews.findAll(
+      { targetProfileId: myProfile.id },
+      { sort: { viewedAt: -1 }, limit: 50 },
+    ),
   ]);
 
-  const incomingFromIds = incomingDocs
-    .map((d) => d.profileId)
-    .filter((pid) => !eligibleRows.some((e) => e.id === pid));
-  const extraIncomingProfiles =
-    incomingFromIds.length > 0
-      ? await cols.profiles.findAll({ id: { $in: incomingFromIds }, deletedAt: null })
+  const knownIds = new Set(eligibleRows.map((e) => e.id));
+  const extraIds = Array.from(
+    new Set([
+      ...incomingDocs.map((d) => d.profileId),
+      ...viewDocs.map((v) => v.viewerProfileId),
+    ]),
+  ).filter((pid) => !knownIds.has(pid));
+
+  const extraProfiles =
+    extraIds.length > 0
+      ? await cols.profiles.findAll({ id: { $in: extraIds }, deletedAt: null })
       : [];
 
-  const allProfiles = [...eligibleRows, ...extraIncomingProfiles];
+  const allProfiles = [...eligibleRows, ...extraProfiles];
   const cardMap = await hydrateMatchCards(db, allProfiles, principal.sessionId, now);
 
   const sentRequests = outgoingDocs
@@ -266,6 +285,23 @@ export async function listFindMatchesForMember(
     });
   }
 
+  const eligibleIdSet = new Set(eligibleRows.map((r) => r.id));
+  const shortlistedIds = shortlistDocs
+    .map((s) => s.targetProfileId)
+    .filter((id) => eligibleIdSet.has(id));
+
+  const profileViews = viewDocs
+    .map((v) => {
+      const profile = cardMap.get(v.viewerProfileId);
+      if (!profile) return null;
+      return {
+        viewerProfileId: v.viewerProfileId,
+        viewedAt: v.viewedAt,
+        profile,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
   return {
     isApproved: true,
     eligibleProfiles: eligibleRows
@@ -273,7 +309,91 @@ export async function listFindMatchesForMember(
       .filter((x): x is PublicMatchProfileCard => Boolean(x)),
     incomingRequests,
     sentRequests,
+    shortlistedIds,
+    profileViews,
   };
+}
+
+export async function toggleMemberShortlist(
+  principal: MemberPrincipal,
+  input: { caseId: string; targetProfileId: string; now?: number; db?: Db },
+): Promise<{ shortlisted: boolean }> {
+  if (principal.kind !== "member") throw new ForbiddenError("Member authentication required");
+  const db = input.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = input.now ?? Date.now();
+
+  const caseRow = await cols.cases.findOne({ id: input.caseId, accountId: principal.accountId });
+  if (!caseRow) throw new NotFoundError("Case not found");
+
+  const existing = await cols.profileShortlists.findOne({
+    profileId: caseRow.profileId,
+    targetProfileId: input.targetProfileId,
+  });
+  if (existing) {
+    await cols.profileShortlists.deleteOne({ id: existing.id });
+    return { shortlisted: false };
+  }
+
+  const targetProfile = await cols.profiles.findOne({
+    id: input.targetProfileId,
+    isMatchable: 1,
+    deletedAt: null,
+  });
+  if (!targetProfile) throw new NotFoundError("Target profile is not available");
+
+  const id = generateId();
+  await cols.profileShortlists.insertOne({
+    _id: id,
+    id,
+    accountId: principal.accountId,
+    profileId: caseRow.profileId,
+    targetProfileId: input.targetProfileId,
+    createdAt: now,
+  });
+  return { shortlisted: true };
+}
+
+export async function recordMemberProfileView(
+  principal: MemberPrincipal,
+  input: { caseId: string; targetProfileId: string; now?: number; db?: Db },
+): Promise<{ recorded: boolean }> {
+  if (principal.kind !== "member") throw new ForbiddenError("Member authentication required");
+  const db = input.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = input.now ?? Date.now();
+
+  const caseRow = await cols.cases.findOne({ id: input.caseId, accountId: principal.accountId });
+  if (!caseRow) return { recorded: false };
+  if (caseRow.profileId === input.targetProfileId) return { recorded: false };
+
+  const targetProfile = await cols.profiles.findOne(
+    { id: input.targetProfileId, deletedAt: null },
+    { projection: { id: 1, accountId: 1 } },
+  );
+  if (!targetProfile || targetProfile.accountId === principal.accountId) {
+    return { recorded: false };
+  }
+
+  const existing = await cols.profileViews.findOne({
+    viewerProfileId: caseRow.profileId,
+    targetProfileId: targetProfile.id,
+  });
+  if (existing) {
+    await cols.profileViews.updateOne({ id: existing.id }, { $set: { viewedAt: now } });
+  } else {
+    const id = generateId();
+    await cols.profileViews.insertOne({
+      _id: id,
+      id,
+      viewerAccountId: principal.accountId,
+      viewerProfileId: caseRow.profileId,
+      targetAccountId: targetProfile.accountId,
+      targetProfileId: targetProfile.id,
+      viewedAt: now,
+    });
+  }
+  return { recorded: true };
 }
 
 export async function submitMemberMatchRequest(

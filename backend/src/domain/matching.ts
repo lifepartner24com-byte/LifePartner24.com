@@ -23,6 +23,12 @@ export interface MatchProfileInput {
   smoking: string | null;
   drinking: string | null;
   activatedAt: number;
+  horoscope?: {
+    gotra?: string | null;
+    nakshatra?: string | null;
+    rashi?: string | null;
+    dosham?: string | null;
+  };
 }
 
 export interface MatchPreferencesInput {
@@ -61,6 +67,7 @@ export interface ScoreBreakdown {
   diet: number;
   motherTongue: number;
   habits: number;
+  horoscope: number;
 }
 
 export interface RankedCandidate {
@@ -307,6 +314,38 @@ export function scoreOneDirection(
   const drinkOk = !seeker.drinking || !candidate.drinking || seeker.drinking === candidate.drinking || candidate.drinking === "no";
   const habits = smokeOk && drinkOk ? 7 : 0;
 
+  // 10. Horoscope compatibility where applicable (up to 8 bonus pts, capped at 100)
+  let horoscope = 0;
+  if (
+    seeker.religionId === "rel_hindu" &&
+    candidate.religionId === "rel_hindu" &&
+    seeker.horoscope &&
+    candidate.horoscope
+  ) {
+    const gA = seeker.horoscope.gotra?.trim().toLowerCase();
+    const gB = candidate.horoscope.gotra?.trim().toLowerCase();
+    if (gA && gB && gA !== gB) {
+      horoscope += 3;
+    }
+
+    const dA = seeker.horoscope.dosham?.trim().toLowerCase();
+    const dB = candidate.horoscope.dosham?.trim().toLowerCase();
+    if (dA && dB) {
+      const noDosham = (v: string) => v === "no" || v === "none" || v === "nil" || v === "no dosham";
+      if (noDosham(dA) === noDosham(dB)) {
+        horoscope += 3;
+      }
+    }
+
+    const nA = seeker.horoscope.nakshatra?.trim().toLowerCase();
+    const nB = candidate.horoscope.nakshatra?.trim().toLowerCase();
+    const rA = seeker.horoscope.rashi?.trim().toLowerCase();
+    const rB = candidate.horoscope.rashi?.trim().toLowerCase();
+    if ((nA && nB && nA !== nB) || (rA && rB)) {
+      horoscope += 2;
+    }
+  }
+
   const breakdown: ScoreBreakdown = {
     community,
     age,
@@ -317,9 +356,12 @@ export function scoreOneDirection(
     diet,
     motherTongue,
     habits,
+    horoscope,
   };
-  const total =
-    community + age + location + education + occupation + height + diet + motherTongue + habits;
+  const total = Math.min(
+    100,
+    community + age + location + education + occupation + height + diet + motherTongue + habits + horoscope,
+  );
 
   return { total, breakdown };
 }

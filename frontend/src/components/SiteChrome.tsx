@@ -399,9 +399,9 @@ export function PublicFooter() {
   ];
 
   return (
-    <footer className="mt-12 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
-      <div className="lp-container py-6">
-        <div className="grid gap-5 md:grid-cols-[1.35fr_0.9fr_1.45fr] md:items-start">
+    <footer className="mt-10 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] sm:mt-12">
+      <div className="lp-container pt-7 pb-14 sm:py-8">
+        <div className="grid gap-6 md:grid-cols-[1.35fr_0.85fr_1.45fr] md:items-start md:gap-8">
           <div>
             <p className="font-display text-lg">
               <BrandWordmark /> Matrimony
@@ -414,7 +414,7 @@ export function PublicFooter() {
 
           <nav aria-label="Footer navigation">
             <p className="lp-eyebrow">Quick Links</p>
-            <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+            <ul className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
               {links.map((l) => (
                 <li key={l.href}>
                   <Link
@@ -428,28 +428,28 @@ export function PublicFooter() {
             </ul>
           </nav>
 
-          <div className="space-y-1.5 text-xs text-[var(--ink-secondary)]">
+          <div className="space-y-2 text-xs text-[var(--ink-secondary)]">
             <p className="lp-eyebrow">Contact</p>
-            <p className="mt-2 flex items-start gap-2">
+            <p className="mt-2.5 flex items-start gap-2 leading-relaxed">
               <MapPin
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-gold-text)]"
                 aria-hidden="true"
               />
               <span>{BRAND_CONTACT.address}</span>
             </p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <p className="flex items-center gap-1.5">
-                <Mail
-                  className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold-text)]"
-                  aria-hidden="true"
-                />
-                <a
-                  href={`mailto:${BRAND_CONTACT.email}`}
-                  className="break-all hover:text-[var(--ink-primary)]"
-                >
-                  {BRAND_CONTACT.email}
-                </a>
-              </p>
+            <p className="flex items-center gap-2">
+              <Mail
+                className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold-text)]"
+                aria-hidden="true"
+              />
+              <a
+                href={`mailto:${BRAND_CONTACT.email}`}
+                className="break-all hover:text-[var(--ink-primary)]"
+              >
+                {BRAND_CONTACT.email}
+              </a>
+            </p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
               {BRAND_CONTACT.phones.map((ph) => (
                 <p key={ph.href} className="flex items-center gap-1.5">
                   <Phone
@@ -465,9 +465,9 @@ export function PublicFooter() {
           </div>
         </div>
 
-        <div className="mt-5 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-3.5 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-6 flex flex-col gap-2.5 border-t border-[var(--border-subtle)] pt-4 text-xs text-[var(--ink-muted)] sm:flex-row sm:items-center sm:justify-between">
           <p>© {year} Lifepartner24.com Matrimony. All rights reserved.</p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pr-12 sm:pr-0">
             <Link href="/legal/privacy" className="hover:text-[var(--ink-primary)]">
               Privacy Policy
             </Link>

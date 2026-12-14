@@ -160,18 +160,18 @@ export function Stage1IntakeWizard({
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="lp-card p-6 sm:p-8">
+    <div className="mx-auto max-w-3xl space-y-4 sm:space-y-6">
+      <div className="lp-card p-4 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="lp-eyebrow">
               Stage 1 Registration · Step {step} of 3
             </p>
-            <h1 className="mt-1 font-display text-3xl font-semibold text-[#303039]">
+            <h1 className="mt-0.5 font-display text-2xl font-semibold text-[#303039] sm:mt-1 sm:text-3xl">
               Submit Profile Request
             </h1>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs text-[#69686A]">
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-[#69686A] sm:text-xs">
             <Save className="h-3.5 w-3.5 text-[#C6B16D]" aria-hidden="true" />
             {saveState === "saving"
               ? "Saving draft..."
@@ -181,11 +181,11 @@ export function Stage1IntakeWizard({
           </span>
         </div>
 
-        <ol className="mt-5 grid grid-cols-3 gap-2 text-xs">
-          {["1. Identity Basics", "2. Community & Location", "3. Declarations"].map((lbl, idx) => (
+        <ol className="mt-4 grid grid-cols-3 gap-1.5 text-[11px] sm:mt-5 sm:gap-2 sm:text-xs">
+          {["1. Basics", "2. Community", "3. Confirm"].map((lbl, idx) => (
             <li
               key={lbl}
-              className={`rounded-lg border px-3 py-2 text-center font-medium ${
+              className={`rounded-lg border px-2 py-1.5 text-center font-medium sm:px-3 sm:py-2 ${
                 step === idx + 1
                   ? "border-[#C6B16D] bg-[#F1EFE4] text-[#303039]"
                   : "border-[#E6E1D3] bg-[#F7F6ED] text-[#69686A]"
@@ -203,7 +203,7 @@ export function Stage1IntakeWizard({
         </div>
       ) : null}
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="lp-card space-y-5 p-6 sm:p-8">
+      <form onSubmit={(e) => void handleSubmit(e)} className="lp-card space-y-4 p-4 sm:space-y-5 sm:p-8">
         {step === 1 ? (
           <div className="space-y-4">
             {needsPhone ? (

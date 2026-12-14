@@ -22,6 +22,7 @@ import {
   listMemberPrivacyRequests,
   listMemberSuggestions,
   markMemberNotificationRead,
+  recordMemberProfileView,
   requestAccountEmailVerification,
   requestBiodataEditUnlock,
   requestCaseCallback,
@@ -31,6 +32,7 @@ import {
   saveStage2Biodata,
   submitMemberMatchRequest,
   submitStage1Case,
+  toggleMemberShortlist,
   toggleProfilePause,
   transitionCaseState,
   updateOwnAccountSettings,
@@ -594,5 +596,34 @@ accountRouter.post("/api/account/find-matches/respond", async (req, res) => {
     return res.status(200).json(result);
   } catch (err) {
     return handleApiError(res, err, "Unable to respond to match request");
+  }
+});
+
+const shortlistAndViewSchema = z.object({
+  caseId: z.string().min(4).max(64),
+  targetProfileId: z.string().min(4).max(64),
+});
+
+accountRouter.post("/api/account/find-matches/shortlist", async (req, res) => {
+  try {
+    const { principal } = await requireMemberPrincipal(req, { checkCsrf: true });
+    const body = shortlistAndViewSchema.parse(req.body);
+    const result = await toggleMemberShortlist(principal, body);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleApiError(res, err, "Unable to update shortlist");
+  }
+});
+
+accountRouter.post("/api/account/find-matches/view", async (req, res) => {
+  try {
+    const { principal } = await requireMemberPrincipal(req, { checkCsrf: true });
+    const body = shortlistAndViewSchema.parse(req.body);
+    const result = await recordMemberProfileView(principal, body);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json(result);
+  } catch (err) {
+    return handleApiError(res, err, "Unable to record profile view");
   }
 });

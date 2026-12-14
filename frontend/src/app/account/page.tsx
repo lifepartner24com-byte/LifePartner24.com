@@ -21,6 +21,10 @@ export default async function MemberDashboardPage() {
     throw err;
   }
 
+  if (payload.dashboard.profiles.length === 0) {
+    redirect("/account/profiles/new");
+  }
+
   return (
     <MemberShell
       csrfToken={payload.csrfToken}

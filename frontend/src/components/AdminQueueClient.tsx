@@ -43,17 +43,17 @@ export function AdminQueueClient({
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end">
+    <div className="space-y-4 sm:space-y-6">
+      <header className="flex flex-col justify-between gap-3 border-b border-[var(--border-subtle)] pb-4 sm:flex-row sm:items-end sm:gap-4 sm:pb-5">
         <div>
           <p className="lp-eyebrow">Verification &amp; Lifecycle</p>
-          <h1 className="mt-1 !text-3xl">Case Queues</h1>
-          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+          <h1 className="mt-0.5 !text-2xl sm:mt-1 sm:!text-3xl">Case Queues</h1>
+          <p className="mt-1 text-xs text-[var(--ink-secondary)] sm:text-sm">
             Pick up new Stage 1 intakes, overdue verification callbacks, and Stage 2 reviews.
           </p>
         </div>
         {data.openAlertsCount > 0 ? (
-          <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--accent-gold-light)] bg-[var(--accent-gold-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-gold-text)]">
+          <div className="inline-flex w-fit items-center gap-2 rounded-xl border border-[var(--accent-gold-light)] bg-[var(--accent-gold-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-gold-text)]">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{data.openAlertsCount} open alert(s)</span>
           </div>
@@ -63,7 +63,7 @@ export function AdminQueueClient({
       <div
         role="tablist"
         aria-label="Case queue tabs"
-        className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
+        className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 sm:inline-flex sm:w-auto sm:flex-wrap"
       >
         {TABS.map((t) => (
           <button
@@ -73,7 +73,7 @@ export function AdminQueueClient({
             aria-selected={data.tab === t.key}
             disabled={loadingTab === t.key}
             onClick={() => void switchTab(t.key)}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-center text-xs font-medium transition sm:px-3.5 ${
               data.tab === t.key
                 ? "bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)] shadow-xs"
                 : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
@@ -90,8 +90,80 @@ export function AdminQueueClient({
           description="No cases currently match this queue view."
         />
       ) : (
-        <div className="lp-card overflow-hidden">
-          <div className="overflow-x-auto">
+        <>
+          {/* Mobile cards */}
+          <div className="space-y-2.5 md:hidden">
+            {data.items.map((row) => (
+              <article
+                key={`m:${row.caseId}`}
+                className={`lp-card space-y-2.5 p-4 text-xs ${
+                  row.isOverdueCallback ? "border-[#d4a548] bg-[#fbf3e0]/40" : ""
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[var(--ink-primary)]">
+                      {row.subjectName}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] font-semibold text-[var(--accent-gold-text)]">
+                      {row.refCode}
+                    </p>
+                  </div>
+                  <StatusBadge label={row.state} />
+                </div>
+
+                <div className="space-y-0.5 text-[11px] text-[var(--ink-secondary)]">
+                  <p className="capitalize">
+                    {row.relationship} · {row.gender} ·{" "}
+                    <span className="font-medium text-[var(--ink-primary)] tabular-nums">
+                      {row.phoneE164 ?? `···${row.phoneLast4}`}
+                    </span>
+                  </p>
+                  <p className="text-[var(--ink-muted)]">
+                    {row.callAttempts} call attempt(s)
+                    {row.lastCallOutcome ? ` · Last: ${row.lastCallOutcome}` : ""}
+                  </p>
+                  {row.nextCallbackAt ? (
+                    <p
+                      className={
+                        row.isOverdueCallback
+                          ? "font-semibold text-[var(--status-danger)]"
+                          : "text-[var(--ink-muted)]"
+                      }
+                    >
+                      Callback: {formatIstDateTime(row.nextCallbackAt)}
+                      {row.isOverdueCallback ? " (Overdue)" : ""}
+                    </p>
+                  ) : (
+                    <p className="text-[var(--ink-muted)]">
+                      SLA: {formatIstDateTime(row.slaDueAt)}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                  {["Active", "MatchSuggested", "MemberInterested"].includes(row.state) ? (
+                    <Link
+                      href={`/admin/matching/${encodeURIComponent(row.caseId)}`}
+                      className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[32px] !px-3 !text-xs"
+                    >
+                      Match
+                    </Link>
+                  ) : null}
+                  <Link
+                    href={`/admin/cases/${encodeURIComponent(row.caseId)}`}
+                    className="lp-btn lp-btn-primary lp-btn-sm !min-h-[32px] !px-3.5 !text-xs"
+                  >
+                    Open Case
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {/* Desktop table */}
+          <div className="lp-card hidden overflow-hidden md:block">
+            <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)]">
                 <tr>
@@ -182,7 +254,8 @@ export function AdminQueueClient({
               </tbody>
             </table>
           </div>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

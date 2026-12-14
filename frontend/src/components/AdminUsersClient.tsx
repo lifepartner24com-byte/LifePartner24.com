@@ -238,20 +238,20 @@ export function AdminUsersClient({
   const totalPages = Math.max(1, Math.ceil(data.total / data.pageSize));
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-4 border-b border-[var(--border-subtle)] pb-5">
+    <div className="space-y-4 sm:space-y-6">
+      <header className="space-y-3 border-b border-[var(--border-subtle)] pb-4 sm:space-y-4 sm:pb-5">
         <div>
           <p className="lp-eyebrow">Directory &amp; Approvals</p>
-          <h1 className="mt-1 !text-3xl">Users &amp; Matrimonial Profiles</h1>
-          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+          <h1 className="mt-0.5 !text-2xl sm:mt-1 sm:!text-3xl">Users &amp; Matrimonial Profiles</h1>
+          <p className="mt-1 text-xs text-[var(--ink-secondary)] sm:text-sm">
             Search members, inspect biodata and photos, edit permitted fields, or approve profiles.
           </p>
         </div>
 
-        <form onSubmit={handleSearch} className="grid gap-3 sm:grid-cols-4">
-          <div className="relative sm:col-span-2">
+        <form onSubmit={handleSearch} className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+          <div className="relative col-span-2">
             <Search
-              className="pointer-events-none absolute top-4 left-3.5 h-4 w-4 text-[var(--ink-muted)]"
+              className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-[var(--ink-muted)]"
               aria-hidden="true"
             />
             <input
@@ -259,7 +259,7 @@ export function AdminUsersClient({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, email, phone, or ref code..."
-              className="lp-input !mt-0 pl-10"
+              className="lp-input !mt-0 pl-10 text-xs sm:text-sm"
             />
           </div>
           <select
@@ -301,8 +301,99 @@ export function AdminUsersClient({
           description="Try clearing your search query or changing the status filters."
         />
       ) : (
-        <div className="lp-card overflow-visible">
-          <div className="overflow-x-auto">
+        <div className="lp-card overflow-hidden">
+          {/* Mobile cards */}
+          <div className="divide-y divide-[var(--border-subtle)] md:hidden">
+            {data.items.map((item) => {
+              const profileType =
+                item.gender === "female" ? "Bride" : item.gender === "male" ? "Groom" : "—";
+              return (
+                <article
+                  key={`m:${item.accountId}:${item.profileId ?? "none"}`}
+                  className="space-y-2.5 p-4 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[var(--ink-primary)]">
+                        {item.subjectName ?? item.fullName}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[11px] font-medium text-[var(--accent-gold-text)]">
+                        {item.refCode ?? item.accountId.slice(0, 8)}
+                        {profileType !== "—" ? ` · ${profileType}` : ""}
+                        {item.relationship ? ` · ${item.relationship}` : ""}
+                      </p>
+                    </div>
+                    {item.caseState ? (
+                      <span className="shrink-0 rounded-lg bg-[var(--bg-surface-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ink-secondary)]">
+                        {item.caseState}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-0.5 text-[11px] text-[var(--ink-secondary)]">
+                    <p className="font-medium text-[var(--ink-primary)] tabular-nums">
+                      {item.phoneE164 ?? item.phoneMasked}
+                    </p>
+                    {item.email ? <p className="truncate text-[var(--ink-muted)]">{item.email}</p> : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                    <div className="text-[11px]">
+                      {item.caseId ? (
+                        <button
+                          type="button"
+                          onClick={() => openPaymentModal(item)}
+                          className="text-left"
+                        >
+                          <span className="font-semibold text-[var(--ink-primary)] tabular-nums">
+                            {item.paymentStatus} · {formatInrFromPaise(item.amountPaidPaise)}
+                          </span>
+                          <span className="text-[var(--ink-muted)]">
+                            {" "}
+                            / Pending {formatInrFromPaise(item.amountPendingPaise)}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="text-[var(--ink-muted)]">No profile submitted yet</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {item.caseId ? (
+                        <button
+                          type="button"
+                          onClick={() => openPaymentModal(item)}
+                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-primary)]"
+                        >
+                          Payment
+                        </button>
+                      ) : null}
+                      {item.profileId ? (
+                        <button
+                          type="button"
+                          disabled={busyId === item.profileId}
+                          onClick={() => void openBiodata(item.profileId!)}
+                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-secondary)] disabled:opacity-50"
+                        >
+                          Biodata
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setManageTarget(item)}
+                        className="rounded-lg bg-[var(--ink-primary)] px-2.5 py-1 text-[11px] font-medium text-white"
+                      >
+                        Manage
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--ink-primary)]">
                 <tr>

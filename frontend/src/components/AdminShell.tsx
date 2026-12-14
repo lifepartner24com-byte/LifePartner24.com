@@ -172,28 +172,28 @@ export function AdminShell({
       {/* Main Column */}
       <div className="flex min-h-screen flex-1 flex-col lg:pl-64">
         <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 backdrop-blur">
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-3">
+          <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3.5 sm:h-16 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setDrawerOpen((v) => !v)}
                 aria-label={drawerOpen ? "Close admin navigation" : "Open admin navigation"}
                 aria-expanded={drawerOpen}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] lg:hidden"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] lg:hidden"
               >
                 {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
-              <div>
-                <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--accent-gold-text)] uppercase lg:hidden">
+              <div className="min-w-0">
+                <p className="whitespace-nowrap text-[10px] font-semibold tracking-[0.14em] leading-none text-[var(--accent-gold-text)] uppercase lg:hidden">
                   Admin Console
                 </p>
-                <p className="font-display text-lg font-semibold text-[var(--ink-primary)]">
+                <p className="mt-0.5 truncate font-display text-base leading-tight font-semibold text-[var(--ink-primary)] sm:text-lg">
                   {activeLabel}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-2">
               <Link
                 href="/"
                 className="lp-btn lp-btn-quiet lp-btn-sm hidden sm:inline-flex"
@@ -203,7 +203,7 @@ export function AdminShell({
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="lp-btn lp-btn-quiet lp-btn-sm inline-flex items-center gap-1.5"
+                className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[36px] inline-flex items-center gap-1.5 !px-3 !text-xs"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Logout</span>
@@ -263,7 +263,7 @@ export function AdminShell({
           ) : null}
         </header>
 
-        <main className="relative mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
+        <main className="relative mx-auto w-full max-w-7xl flex-1 px-3.5 py-4 sm:px-6 sm:py-7 lg:px-8">
           {pendingHref ? (
             <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-[#faf9f1]/55 backdrop-blur-[2px] lg:pl-64">
               <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-6 py-4 shadow-[var(--shadow-elevated)]">

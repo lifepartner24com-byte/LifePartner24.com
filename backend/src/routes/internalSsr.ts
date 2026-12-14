@@ -10,12 +10,12 @@ import { ADMIN_EMAIL } from "@/config/admin";
 import { getEnv } from "@/config/env";
 import {
   adminListAuditLogs,
-  countUnreadMemberNotifications,
   findAndRankMatches,
   getAdminDashboardMetrics,
   getAdminOverview,
   getLatestIntakeDraft,
   getMemberDashboard,
+  getMemberPortalFlags,
   getMemberProfileDetail,
   getOwnAccountSummary,
   getPublicFeaturedProfiles,
@@ -77,6 +77,10 @@ internalSsrRouter.get("/api/internal/ssr/shell", async (req, res) => {
       staffToken ? lookupStaffSession(anon, staffToken) : Promise.resolve(null),
     ]);
 
+    const memberFlags = memberSession
+      ? await getMemberPortalFlags(memberSession.principal)
+      : null;
+
     const csrfToken = adminSession
       ? deriveCsrfToken(adminSession.csrfSecret, adminSession.principal.sessionId)
       : memberSession
@@ -88,6 +92,7 @@ internalSsrRouter.get("/api/internal/ssr/shell", async (req, res) => {
       navVisibility,
       isMemberSignedIn: Boolean(memberSession),
       isAdminSignedIn: Boolean(adminSession),
+      requiresStage1: Boolean(memberSession && !memberFlags?.hasStage1Profile),
       csrfToken,
     });
   } catch (err) {
@@ -190,14 +195,15 @@ internalSsrRouter.get("/api/internal/ssr/account/notifications", async (req, res
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
     await markAllMemberNotificationsRead(principal);
-    const [unreadNotificationsCount, items] = await Promise.all([
-      countUnreadMemberNotifications(principal),
+    const [flags, items] = await Promise.all([
+      getMemberPortalFlags(principal),
       listMemberNotifications(principal),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount,
+      unreadNotificationsCount: flags.unreadNotificationsCount,
+      hasStage1Profile: flags.hasStage1Profile,
       notifications: items,
     });
   } catch (err) {
@@ -226,14 +232,15 @@ internalSsrRouter.get("/api/internal/ssr/account/privacy", async (req, res) => {
 internalSsrRouter.get("/api/internal/ssr/account/draft", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const [unreadNotificationsCount, draft] = await Promise.all([
-      countUnreadMemberNotifications(principal),
+    const [flags, draft] = await Promise.all([
+      getMemberPortalFlags(principal),
       getLatestIntakeDraft(principal),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount,
+      unreadNotificationsCount: flags.unreadNotificationsCount,
+      hasStage1Profile: flags.hasStage1Profile,
       draft,
     });
   } catch (err) {
@@ -244,14 +251,15 @@ internalSsrRouter.get("/api/internal/ssr/account/draft", async (req, res) => {
 internalSsrRouter.get("/api/internal/ssr/account/profiles/:id/biodata", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const [unreadNotificationsCount, detail] = await Promise.all([
-      countUnreadMemberNotifications(principal),
+    const [flags, detail] = await Promise.all([
+      getMemberPortalFlags(principal),
       getMemberProfileDetail(principal, req.params.id),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount,
+      unreadNotificationsCount: flags.unreadNotificationsCount,
+      hasStage1Profile: flags.hasStage1Profile,
       detail,
     });
   } catch (err) {
@@ -262,14 +270,15 @@ internalSsrRouter.get("/api/internal/ssr/account/profiles/:id/biodata", async (r
 internalSsrRouter.get("/api/internal/ssr/account/sessions", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const [unreadNotificationsCount, sessions] = await Promise.all([
-      countUnreadMemberNotifications(principal),
+    const [flags, sessions] = await Promise.all([
+      getMemberPortalFlags(principal),
       listOwnSessions(principal),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount,
+      unreadNotificationsCount: flags.unreadNotificationsCount,
+      hasStage1Profile: flags.hasStage1Profile,
       sessions,
     });
   } catch (err) {
@@ -280,14 +289,15 @@ internalSsrRouter.get("/api/internal/ssr/account/sessions", async (req, res) => 
 internalSsrRouter.get("/api/internal/ssr/account/settings", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const [unreadNotificationsCount, summary] = await Promise.all([
-      countUnreadMemberNotifications(principal),
+    const [flags, summary] = await Promise.all([
+      getMemberPortalFlags(principal),
       getOwnAccountSummary(principal),
     ]);
     applyHeaders(res, NO_STORE_HEADERS);
     return res.status(200).json({
       csrfToken: deriveCsrfToken(csrfSecret, principal.sessionId),
-      unreadNotificationsCount,
+      unreadNotificationsCount: flags.unreadNotificationsCount,
+      hasStage1Profile: flags.hasStage1Profile,
       summary,
     });
   } catch (err) {
@@ -317,6 +327,8 @@ internalSsrRouter.get("/api/internal/ssr/account/suggestions", async (req, res) 
             eligibleProfiles: [],
             incomingRequests: [],
             sentRequests: [],
+            shortlistedIds: [],
+            profileViews: [],
           },
         ];
     applyHeaders(res, NO_STORE_HEADERS);

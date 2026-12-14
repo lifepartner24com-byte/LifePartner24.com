@@ -794,6 +794,25 @@ export interface SuccessStoryDoc {
   updatedAt: number;
 }
 
+export interface ProfileShortlistDoc {
+  _id: string;
+  id: string;
+  accountId: string;
+  profileId: string;
+  targetProfileId: string;
+  createdAt: number;
+}
+
+export interface ProfileViewDoc {
+  _id: string;
+  id: string;
+  viewerAccountId: string;
+  viewerProfileId: string;
+  targetAccountId: string;
+  targetProfileId: string;
+  viewedAt: number;
+}
+
 export interface MigrationDoc {
   _id: string;
   id: string;

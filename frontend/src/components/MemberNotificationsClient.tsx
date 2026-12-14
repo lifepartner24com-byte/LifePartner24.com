@@ -72,9 +72,9 @@ export function MemberNotificationsClient({
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <header className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-card)]">
-        <h1 className="font-display text-3xl font-semibold">Notifications</h1>
+    <div className="mx-auto max-w-3xl space-y-4 sm:space-y-5">
+      <header className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-card)] sm:p-6">
+        <h1 className="font-display text-2xl font-semibold sm:text-3xl">Notifications</h1>
         <p className="mt-1 text-xs text-[var(--ink-secondary)]">
           Notifications never contain another member&apos;s personal details.
         </p>
@@ -92,7 +92,7 @@ export function MemberNotificationsClient({
           {items.map((n) => (
             <li
               key={n.id}
-              className={`flex flex-wrap items-start justify-between gap-3 rounded-2xl border p-5 ${
+              className={`flex flex-wrap items-start justify-between gap-3 rounded-2xl border p-4 sm:p-5 ${
                 n.readAt
                   ? "border-[var(--border-subtle)] bg-[var(--bg-surface)]"
                   : "border-[var(--accent-gold)] bg-[var(--accent-gold-soft)]/60"

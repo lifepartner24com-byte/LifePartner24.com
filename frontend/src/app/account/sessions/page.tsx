@@ -9,6 +9,7 @@ export default async function MemberSessionsPage() {
   let payload: {
     csrfToken: string;
     unreadNotificationsCount: number;
+    hasStage1Profile?: boolean;
     sessions: Array<{
       id: string;
       uaSummary: string;
@@ -24,6 +25,10 @@ export default async function MemberSessionsPage() {
       redirect("/login?next=/account/sessions");
     }
     throw err;
+  }
+
+  if (payload.hasStage1Profile === false) {
+    redirect("/account/profiles/new");
   }
 
   return (

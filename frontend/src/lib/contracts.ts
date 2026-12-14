@@ -320,6 +320,12 @@ export interface FindMatchesPayload {
   eligibleProfiles: PublicMatchProfileCard[];
   incomingRequests: MemberMatchRequestItem[];
   sentRequests: Array<{ requestId: string; toProfileId: string; actionType: string; status: string }>;
+  shortlistedIds?: string[];
+  profileViews?: Array<{
+    viewerProfileId: string;
+    viewedAt: number;
+    profile: PublicMatchProfileCard;
+  }>;
 }
 
 export interface AdminMatchRequestRow {

@@ -544,7 +544,7 @@ export default async function LegalDocumentPage({
   }
 
   const { navVisibility, isMemberSignedIn, isAdminSignedIn, csrfToken } =
-    await loadPublicShellContext();
+    await loadPublicShellContext({ allowWithoutStage1: true });
 
   return (
     <PublicShell

@@ -9,6 +9,7 @@ export default async function MemberSettingsPage() {
   let payload: {
     csrfToken: string;
     unreadNotificationsCount: number;
+    hasStage1Profile?: boolean;
     summary: {
       fullName: string;
       email: string | null;
@@ -24,6 +25,10 @@ export default async function MemberSettingsPage() {
       redirect("/login?next=/account/settings");
     }
     throw err;
+  }
+
+  if (payload.hasStage1Profile === false) {
+    redirect("/account/profiles/new");
   }
 
   return (
