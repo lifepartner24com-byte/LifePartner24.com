@@ -230,7 +230,7 @@ export async function listFindMatchesForMember(
     } as never),
     cols.suggestions.findAll({
       candidateProfileId: myProfile.id,
-      status: { $in: ["notified", "pending", "mutual_acceptance"] },
+      status: { $in: ["requested", "notified", "pending", "mutual_acceptance"] },
     }),
     cols.profileShortlists.findAll({ profileId: myProfile.id }),
     cols.profileViews.findAll(
@@ -433,6 +433,69 @@ export async function submitMemberMatchRequest(
       return { requestId: existingMutual.id, status: "mutual_acceptance" };
     }
 
+    // If the other user already liked this user, liking back automatically creates a Mutual Match!
+    const reverseOpen = await txCols.suggestions.findOne({
+      profileId: input.targetProfileId,
+      candidateProfileId: caseRow.profileId,
+      status: { $in: ["requested", "notified", "pending"] },
+    });
+    if (reverseOpen) {
+      await txCols.suggestions.updateOne(
+        { id: reverseOpen.id },
+        {
+          $set: {
+            status: "mutual_acceptance",
+            memberResponse: "accepted",
+            memberRespondedAt: now,
+            respondedAt: now,
+          },
+        },
+      );
+      const existingIntro = await txCols.introductions.findOne({
+        $or: [
+          { aProfileId: input.targetProfileId, bProfileId: caseRow.profileId },
+          { aProfileId: caseRow.profileId, bProfileId: input.targetProfileId },
+        ],
+      });
+      if (!existingIntro && targetProfile.currentCaseId) {
+        const introId = generateId();
+        await txCols.introductions.insertOne({
+          _id: introId,
+          id: introId,
+          suggestionId: reverseOpen.id,
+          aCaseId: targetProfile.currentCaseId,
+          aProfileId: targetProfile.id,
+          bCaseId: caseRow.id,
+          bProfileId: caseRow.profileId,
+          pairKey: [targetProfile.id, caseRow.profileId].sort().join("::"),
+          state: "consented",
+          aConsentId: null,
+          bConsentId: null,
+          detailsSharedAt: null,
+          sharedBy: null,
+          closeReason: null,
+          createdAt: now,
+          updatedAt: now,
+          closedAt: null,
+        });
+      }
+      await enqueueNotificationInTx(principal, txDb, {
+        accountId: targetProfile.accountId,
+        templateKey: "match_mutual",
+        channel: "in_app",
+        vars: { ref: caseRow.refCode },
+        now,
+      });
+      await enqueueNotificationInTx(principal, txDb, {
+        accountId: principal.accountId,
+        templateKey: "match_mutual",
+        channel: "in_app",
+        vars: { ref: caseRow.refCode },
+        now,
+      });
+      return { requestId: reverseOpen.id, status: "mutual_acceptance" };
+    }
+
     const existing = await txCols.suggestions.findOne({
       profileId: caseRow.profileId,
       candidateProfileId: input.targetProfileId,
@@ -443,10 +506,12 @@ export async function submitMemberMatchRequest(
         { id: existing.id },
         {
           $set: {
+            candidateCaseId: targetProfile.currentCaseId ?? "",
             actionType: input.actionType,
             status: nextStatus,
             memberResponse: input.actionType,
             memberRespondedAt: now,
+            respondedAt: now,
           },
         },
       );
@@ -460,16 +525,28 @@ export async function submitMemberMatchRequest(
       caseId: caseRow.id,
       profileId: caseRow.profileId,
       candidateProfileId: input.targetProfileId,
+      candidateCaseId: targetProfile.currentCaseId ?? "",
       score: 100,
-      breakdownJson: "{}",
+      scoreBreakdown: "{}",
+      algorithmVersion: "member_like",
       status: "requested",
       actionType: input.actionType,
+      approvedBy: null,
       sentBy: null,
-      sentAt: null,
+      sentAt: now,
+      respondedAt: now,
       memberResponse: input.actionType,
       memberRespondedAt: now,
       createdAt: now,
     } as never);
+
+    await enqueueNotificationInTx(principal, txDb, {
+      accountId: targetProfile.accountId,
+      templateKey: "match_interest",
+      channel: "in_app",
+      vars: { ref: caseRow.refCode },
+      now,
+    });
 
     const alertId = generateId();
     await txCols.staffAlerts.insertOne({
@@ -537,7 +614,7 @@ export async function respondToIncomingMatchRequest(
       );
       await enqueueNotificationInTx(principal, txDb, {
         accountId: fromProfile.accountId,
-        templateKey: "case_closed",
+        templateKey: "match_declined",
         channel: "in_app",
         vars: { ref: "Your match interest was declined by the other family." },
         now,
@@ -601,9 +678,16 @@ export async function respondToIncomingMatchRequest(
 
     await enqueueNotificationInTx(principal, txDb, {
       accountId: fromProfile.accountId,
-      templateKey: "stage2_unlocked",
+      templateKey: "match_mutual",
       channel: "in_app",
-      vars: { ref: "Mutual Acceptance! Our office will contact both families to schedule an office visit." },
+      vars: { ref: "Mutual Match" },
+      now,
+    });
+    await enqueueNotificationInTx(principal, txDb, {
+      accountId: myProfile.accountId,
+      templateKey: "match_mutual",
+      channel: "in_app",
+      vars: { ref: "Mutual Match" },
       now,
     });
 

@@ -138,9 +138,9 @@ export function MemberSuggestionsClient({
       });
       setSentMap((prev) => new Map(prev).set(targetProfileId, { actionType, status: res.status }));
       pushToast(
-        actionType === "accept"
-          ? "Acceptance sent to Admin for review."
-          : "Like sent to Admin for review.",
+        res.status === "mutual_acceptance"
+          ? "You have been matched! Our team will coordinate your meeting."
+          : "Match request sent!",
         "success",
       );
     } catch (err) {
