@@ -5,13 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   Handshake,
   IndianRupee,
   LayoutDashboard,
   LogOut,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   Settings,
   ShieldCheck,
   Users,
@@ -92,10 +92,41 @@ export function AdminShell({
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)] lg:flex">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden transition-all duration-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:flex-col lg:border-r lg:border-[#2e2c36] lg:bg-[#1e1d24] lg:text-white ${
+        className={`group/sidebar hidden transition-all duration-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:flex-col lg:border-r lg:border-[#2e2c36] lg:bg-[#1e1d24] lg:text-white ${
           collapsed ? "lg:w-[74px]" : "lg:w-64"
         }`}
       >
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="group/tab absolute top-1/2 left-[calc(100%-1px)] z-40 flex h-[88px] w-[22px] -translate-x-2 -translate-y-1/2 cursor-pointer items-center justify-start opacity-0 transition-all duration-200 group-hover/sidebar:translate-x-0 group-hover/sidebar:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100"
+        >
+          <svg
+            viewBox="0 0 22 88"
+            className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-[2px_0_6px_rgba(0,0,0,0.22)]"
+            aria-hidden="true"
+          >
+            <path
+              d="M 0 0 C 0 18, 20 24, 20 44 C 20 64, 0 70, 0 88 Z"
+              className="fill-[#1e1d24] transition-colors duration-150 group-hover/tab:fill-[#26252f]"
+            />
+            <path
+              d="M 0.5 0 C 0.5 18, 20.5 24, 20.5 44 C 20.5 64, 0.5 70, 0.5 88"
+              fill="none"
+              strokeWidth="1"
+              className="stroke-[#2e2c36] transition-colors duration-150 group-hover/tab:stroke-[#ded1a3]/60"
+            />
+          </svg>
+          <span className="relative z-10 ml-0.5 text-[#ded1a3] transition-transform duration-150 group-hover/tab:scale-110 group-hover/tab:text-white">
+            {collapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </span>
+        </button>
         <div
           className={`flex h-16 items-center border-b border-white/10 ${
             collapsed ? "justify-center px-2" : "gap-3 px-5"
@@ -215,19 +246,6 @@ export function AdminShell({
                 className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] lg:hidden"
               >
                 {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-              </button>
-              <button
-                type="button"
-                onClick={toggleCollapsed}
-                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] transition hover:border-[var(--accent-gold)] hover:text-[var(--ink-primary)] lg:inline-flex"
-              >
-                {collapsed ? (
-                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-                )}
               </button>
               <div className="min-w-0">
                 <p className="whitespace-nowrap text-[10px] font-semibold tracking-[0.14em] leading-none text-[var(--accent-gold-text)] uppercase lg:hidden">
