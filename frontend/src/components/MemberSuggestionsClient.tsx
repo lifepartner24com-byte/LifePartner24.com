@@ -5,10 +5,12 @@ import { Bookmark, Check, Clock, Eye, Heart, HeartHandshake, SlidersHorizontal, 
 import type {
   FindMatchesPayload,
   MemberMatchRequestItem,
+  PublicLookupItem,
   PublicMatchProfileCard,
 } from "@/lib/contracts";
 import { apiRequest, formatHeightCm, formatIstDateTime } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
+import { PhotoLightbox, type LightboxImage } from "./PhotoLightbox";
 import { EmptyStateCard, StatusBadge } from "./UiPrimitives";
 
 export interface SuggestionCardItem {
@@ -31,12 +33,14 @@ export function MemberSuggestionsClient({
   selectedCaseId,
   initialItems,
   findMatches,
+  lookups = {},
 }: {
   csrfToken: string;
   casesWithOpen: Array<{ caseId: string; refCode: string; subjectName: string }>;
   selectedCaseId: string | null;
   initialItems: SuggestionCardItem[];
   findMatches: FindMatchesPayload;
+  lookups?: Record<string, PublicLookupItem[]>;
 }) {
   const { pushToast } = useAppShell();
   const [tab, setTab] = useState<"browse" | "shortlisted" | "views" | "incoming">(
@@ -58,23 +62,57 @@ export function MemberSuggestionsClient({
   const [curatedItems, setCuratedItems] = useState(initialItems);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [viewProfile, setViewProfile] = useState<PublicMatchProfileCard | null>(null);
+  const [lightbox, setLightbox] = useState<{ images: LightboxImage[]; index: number } | null>(null);
 
-  // Filters (Steps 38)
-  const [minAge, setMinAge] = useState("");
-  const [maxAge, setMaxAge] = useState("");
-  const [minHeight, setMinHeight] = useState("");
-  const [cityFilter, setCityFilter] = useState("");
+  const openProfilePhotos = (profile: PublicMatchProfileCard, startIdx = 0) => {
+    const urls =
+      profile.photoUrls && profile.photoUrls.length > 0
+        ? profile.photoUrls
+        : profile.photoUrl
+          ? [profile.photoUrl]
+          : [];
+    if (urls.length === 0) return;
+    setLightbox({
+      images: urls.map((src, i) => ({
+        src,
+        alt: `${profile.displayName} photo ${i + 1}`,
+        caption: `${profile.displayName} (${profile.refCode})`,
+      })),
+      index: startIdx,
+    });
+  };
+
+  // Filters
+  const [religionFilter, setReligionFilter] = useState("");
+  const [casteFilter, setCasteFilter] = useState("");
   const [tongueFilter, setTongueFilter] = useState("");
   const [eduFilter, setEduFilter] = useState("");
   const [occFilter, setOccFilter] = useState("");
   const [maritalFilter, setMaritalFilter] = useState("");
   const [showFilters, setShowFilters] = useState(false);
 
+  const religionOptions = useMemo(() => lookups.religion ?? [], [lookups.religion]);
+  const selectedReligionId = useMemo(
+    () => religionOptions.find((r) => r.labelEn === religionFilter)?.id ?? "",
+    [religionOptions, religionFilter],
+  );
+  const casteOptions = useMemo(() => {
+    const all = [...(lookups.caste ?? []), ...(lookups.denomination ?? [])];
+    const filtered = selectedReligionId
+      ? all.filter((item) => item.parentId === selectedReligionId)
+      : all;
+    const seen = new Set<string>();
+    return filtered.filter((item) => {
+      const key = item.labelEn.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [lookups.caste, lookups.denomination, selectedReligionId]);
+
   const activeFilterCount = [
-    minAge,
-    maxAge,
-    minHeight,
-    cityFilter,
+    religionFilter,
+    casteFilter,
     tongueFilter,
     eduFilter,
     occFilter,
@@ -82,10 +120,8 @@ export function MemberSuggestionsClient({
   ].filter(Boolean).length;
 
   const clearFilters = () => {
-    setMinAge("");
-    setMaxAge("");
-    setMinHeight("");
-    setCityFilter("");
+    setReligionFilter("");
+    setCasteFilter("");
     setTongueFilter("");
     setEduFilter("");
     setOccFilter("");
@@ -94,10 +130,16 @@ export function MemberSuggestionsClient({
 
   const filteredProfiles = useMemo(() => {
     return findMatches.eligibleProfiles.filter((p) => {
-      if (minAge && p.ageYears < Number(minAge)) return false;
-      if (maxAge && p.ageYears > Number(maxAge)) return false;
-      if (minHeight && (p.heightCm ?? 0) < Number(minHeight)) return false;
-      if (cityFilter && !(p.currentCity ?? "").toLowerCase().includes(cityFilter.toLowerCase())) {
+      if (
+        religionFilter &&
+        (p.religionLabel ?? "").toLowerCase() !== religionFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        casteFilter &&
+        !(p.casteLabel ?? "").toLowerCase().includes(casteFilter.toLowerCase())
+      ) {
         return false;
       }
       if (
@@ -117,10 +159,8 @@ export function MemberSuggestionsClient({
     });
   }, [
     findMatches.eligibleProfiles,
-    minAge,
-    maxAge,
-    minHeight,
-    cityFilter,
+    religionFilter,
+    casteFilter,
     tongueFilter,
     eduFilter,
     occFilter,
@@ -331,111 +371,152 @@ export function MemberSuggestionsClient({
         />
       ) : tab === "browse" ? (
         <div className="space-y-4 sm:space-y-5">
-          {/* Mobile filter toggle */}
-          <div className="flex items-center justify-between gap-2 sm:hidden">
-            <button
-              type="button"
-              onClick={() => setShowFilters((v) => !v)}
-              aria-expanded={showFilters}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--ink-primary)]"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent-gold-text)]" aria-hidden="true" />
-              <span>{showFilters ? "Hide Filters" : "Filters"}</span>
-              {activeFilterCount > 0 ? (
-                <span className="rounded-full bg-[var(--accent-gold-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-gold-text)]">
-                  {activeFilterCount}
-                </span>
-              ) : null}
-            </button>
-            {activeFilterCount > 0 ? (
+          {/* Filter Button Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={clearFilters}
-                className="text-xs font-medium text-[var(--accent-gold-text)] underline underline-offset-4"
+                onClick={() => setShowFilters((v) => !v)}
+                aria-expanded={showFilters}
+                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                  showFilters || activeFilterCount > 0
+                    ? "border-[var(--accent-gold)] bg-[var(--accent-gold-soft)] text-[var(--ink-primary)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:border-[var(--accent-gold)]"
+                }`}
               >
-                Clear all
+                <SlidersHorizontal
+                  className="h-3.5 w-3.5 text-[var(--accent-gold-text)]"
+                  aria-hidden="true"
+                />
+                <span>Filters</span>
+                {activeFilterCount > 0 ? (
+                  <span className="rounded-full bg-[var(--accent-pink)] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    {activeFilterCount}
+                  </span>
+                ) : null}
               </button>
-            ) : null}
+              {activeFilterCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="text-xs font-medium text-[var(--accent-gold-text)] underline underline-offset-4 hover:text-[var(--ink-primary)]"
+                >
+                  Clear all
+                </button>
+              ) : null}
+            </div>
+            <p className="text-xs text-[var(--ink-muted)]">
+              Showing {filteredProfiles.length} of {findMatches.eligibleProfiles.length} profiles
+            </p>
           </div>
 
-          {/* Filters */}
-          <section
-            className={`lp-card gap-2.5 p-3 text-xs sm:grid sm:grid-cols-4 sm:gap-3 sm:p-4 ${
-              showFilters ? "grid grid-cols-2" : "hidden"
-            }`}
-          >
-            <input
-              type="number"
-              min={18}
-              max={80}
-              placeholder="Min Age"
-              value={minAge}
-              onChange={(e) => setMinAge(e.target.value)}
-              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
-            />
-            <input
-              type="number"
-              min={18}
-              max={80}
-              placeholder="Max Age"
-              value={maxAge}
-              onChange={(e) => setMaxAge(e.target.value)}
-              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
-            />
-            <input
-              type="number"
-              min={120}
-              max={230}
-              placeholder="Min Height (cm)"
-              value={minHeight}
-              onChange={(e) => setMinHeight(e.target.value)}
-              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
-            />
-            <input
-              type="text"
-              placeholder="City"
-              value={cityFilter}
-              onChange={(e) => setCityFilter(e.target.value)}
-              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
-            />
-            <input
-              type="text"
-              placeholder="Mother Tongue"
-              value={tongueFilter}
-              onChange={(e) => setTongueFilter(e.target.value)}
-              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
-            />
-            <input
-              type="text"
-              placeholder="Education"
-              value={eduFilter}
-              onChange={(e) => setEduFilter(e.target.value)}
-              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
-            />
-            <input
-              type="text"
-              placeholder="Occupation"
-              value={occFilter}
-              onChange={(e) => setOccFilter(e.target.value)}
-              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
-            />
-            <select
-              value={maritalFilter}
-              onChange={(e) => setMaritalFilter(e.target.value)}
-              aria-label="Marital status filter"
-              className="lp-input !mt-0 !min-h-[36px] !py-1 text-xs"
-            >
-              <option value="">All Marital</option>
-              <option value="never_married">Never Married</option>
-              <option value="divorced">Divorced</option>
-              <option value="widowed">Widowed</option>
-            </select>
-          </section>
+          {/* Collapsible Filter Panel */}
+          {showFilters ? (
+            <section className="lp-card grid grid-cols-1 gap-3 p-4 text-xs sm:grid-cols-2 lg:grid-cols-3">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Religion
+                </span>
+                <select
+                  value={religionFilter}
+                  onChange={(e) => {
+                    setReligionFilter(e.target.value);
+                    setCasteFilter("");
+                  }}
+                  aria-label="Religion filter"
+                  className="lp-input !mt-0 !min-h-[38px] !py-1.5 text-xs"
+                >
+                  <option value="">All Religions</option>
+                  {religionOptions.map((r) => (
+                    <option key={r.id} value={r.labelEn}>
+                      {r.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Caste
+                </span>
+                <input
+                  type="text"
+                  list="find-matches-caste-options"
+                  placeholder="e.g., Reddy, Kamma, Brahmin"
+                  value={casteFilter}
+                  onChange={(e) => setCasteFilter(e.target.value)}
+                  aria-label="Caste filter"
+                  className="lp-input !mt-0 !min-h-[38px] !py-1.5 text-xs"
+                />
+                <datalist id="find-matches-caste-options">
+                  {casteOptions.map((c) => (
+                    <option key={c.id} value={c.labelEn} />
+                  ))}
+                </datalist>
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Mother Tongue
+                </span>
+                <input
+                  type="text"
+                  placeholder="e.g., Telugu, Hindi"
+                  value={tongueFilter}
+                  onChange={(e) => setTongueFilter(e.target.value)}
+                  className="lp-input !mt-0 !min-h-[38px] !py-1.5 text-xs"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Education
+                </span>
+                <input
+                  type="text"
+                  placeholder="e.g., B.Tech, MBA"
+                  value={eduFilter}
+                  onChange={(e) => setEduFilter(e.target.value)}
+                  className="lp-input !mt-0 !min-h-[38px] !py-1.5 text-xs"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Occupation
+                </span>
+                <input
+                  type="text"
+                  placeholder="e.g., Software, Doctor"
+                  value={occFilter}
+                  onChange={(e) => setOccFilter(e.target.value)}
+                  className="lp-input !mt-0 !min-h-[38px] !py-1.5 text-xs"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold text-[var(--ink-secondary)]">
+                  Marital Status
+                </span>
+                <select
+                  value={maritalFilter}
+                  onChange={(e) => setMaritalFilter(e.target.value)}
+                  aria-label="Marital status filter"
+                  className="lp-input !mt-0 !min-h-[38px] !py-1.5 text-xs"
+                >
+                  <option value="">All</option>
+                  <option value="never_married">Never Married</option>
+                  <option value="divorced">Divorced</option>
+                  <option value="widowed">Widowed</option>
+                </select>
+              </label>
+            </section>
+          ) : null}
 
           {filteredProfiles.length === 0 ? (
             <EmptyStateCard
               title="No matching profiles found"
-              description="Try adjusting your age, city, education, or occupation filters."
+              description="Try adjusting your religion, caste, mother tongue, education, occupation, or marital status filters."
             />
           ) : (
             <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -446,12 +527,19 @@ export function MemberSuggestionsClient({
                     <div>
                       <div className="flex items-start gap-3">
                         {p.photoUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={p.photoUrl}
-                            alt={p.displayName}
-                            className="h-14 w-14 shrink-0 rounded-xl border border-[var(--accent-gold-light)] object-cover"
-                          />
+                          <button
+                            type="button"
+                            onClick={() => openProfilePhotos(p, 0)}
+                            aria-label={`View ${p.displayName}'s photo`}
+                            className="shrink-0 cursor-zoom-in overflow-hidden rounded-xl border border-[var(--accent-gold-light)] focus-visible:outline-2 focus-visible:outline-[var(--accent-gold)]"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={p.photoUrl}
+                              alt={p.displayName}
+                              className="h-14 w-14 object-cover object-top transition duration-200 hover:scale-105"
+                            />
+                          </button>
                         ) : (
                           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-subtle)] font-display text-lg font-semibold text-[var(--accent-gold-text)]">
                             {p.displayName.slice(0, 1).toUpperCase()}
@@ -567,12 +655,19 @@ export function MemberSuggestionsClient({
                   <div>
                     <div className="flex items-start gap-3">
                       {p.photoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={p.photoUrl}
-                          alt={p.displayName}
-                          className="h-16 w-16 shrink-0 rounded-xl object-cover"
-                        />
+                        <button
+                          type="button"
+                          onClick={() => openProfilePhotos(p, 0)}
+                          aria-label={`View ${p.displayName}'s photo`}
+                          className="shrink-0 cursor-zoom-in overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent-gold)]"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={p.photoUrl}
+                            alt={p.displayName}
+                            className="h-16 w-16 object-cover object-top transition duration-200 hover:scale-105"
+                          />
+                        </button>
                       ) : (
                         <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-subtle)] text-xs font-semibold text-[var(--ink-muted)]">
                           No Photo
@@ -660,12 +755,19 @@ export function MemberSuggestionsClient({
               <article key={v.viewerProfileId} className="lp-card flex flex-col justify-between p-4 sm:p-5">
                 <div className="flex items-start gap-3">
                   {v.profile.photoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={v.profile.photoUrl}
-                      alt={v.profile.displayName}
-                      className="h-14 w-14 shrink-0 rounded-xl object-cover"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => openProfilePhotos(v.profile, 0)}
+                      aria-label={`View ${v.profile.displayName}'s photo`}
+                      className="shrink-0 cursor-zoom-in overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-[var(--accent-gold)]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={v.profile.photoUrl}
+                        alt={v.profile.displayName}
+                        className="h-14 w-14 object-cover object-top transition duration-200 hover:scale-105"
+                      />
+                    </button>
                   ) : (
                     <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface-subtle)] text-[11px] font-semibold text-[var(--ink-muted)]">
                       No Photo
@@ -871,13 +973,20 @@ export function MemberSuggestionsClient({
                   ? viewProfile.photoUrls
                   : [viewProfile.photoUrl!]
                 ).map((url, idx) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <button
                     key={`${viewProfile.profileId}-photo-${idx}`}
-                    src={url}
-                    alt={`${viewProfile.displayName} photo ${idx + 1}`}
-                    className="h-44 w-36 rounded-xl border border-[var(--border-subtle)] object-cover"
-                  />
+                    type="button"
+                    onClick={() => openProfilePhotos(viewProfile, idx)}
+                    aria-label={`Enlarge ${viewProfile.displayName} photo ${idx + 1}`}
+                    className="cursor-zoom-in overflow-hidden rounded-xl border border-[var(--border-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--accent-gold)]"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt={`${viewProfile.displayName} photo ${idx + 1}`}
+                      className="h-40 w-40 object-cover object-top transition duration-200 hover:scale-[1.03]"
+                    />
+                  </button>
                 ))}
               </div>
             ) : null}
@@ -886,6 +995,8 @@ export function MemberSuggestionsClient({
               <div>
                 <p className="font-semibold text-[var(--ink-primary)]">Personal &amp; Career</p>
                 <ul className="mt-1.5 space-y-1 text-[var(--ink-secondary)]">
+                  <li>Religion: {viewProfile.religionLabel ?? "—"}</li>
+                  <li>Caste: {viewProfile.casteLabel ?? "—"}</li>
                   <li>City: {viewProfile.currentCity ?? "—"}</li>
                   <li>Mother Tongue: {viewProfile.motherTongueLabel ?? "—"}</li>
                   <li>Education: {viewProfile.educationSummary ?? "—"}</li>
@@ -918,6 +1029,12 @@ export function MemberSuggestionsClient({
           </div>
         </div>
       ) : null}
+
+      <PhotoLightbox
+        images={lightbox?.images ?? []}
+        initialIndex={lightbox?.index ?? null}
+        onClose={() => setLightbox(null)}
+      />
     </div>
   );
 }

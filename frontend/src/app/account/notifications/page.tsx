@@ -28,18 +28,18 @@ export default async function MemberNotificationsPage() {
     throw err;
   }
 
-  if (payload.hasStage1Profile === false) {
-    redirect("/account/profiles/new");
-  }
+  const requiresStage1 = payload.hasStage1Profile === false;
 
   return (
     <MemberShell
       csrfToken={payload.csrfToken}
       unreadNotifications={payload.unreadNotificationsCount}
+      requiresStage1={requiresStage1}
     >
       <MemberNotificationsClient
         csrfToken={payload.csrfToken}
         initialItems={payload.notifications}
+        requiresStage1={requiresStage1}
       />
     </MemberShell>
   );

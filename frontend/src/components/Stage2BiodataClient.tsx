@@ -6,6 +6,7 @@ import { Clock, Lock, Pencil, Upload, X } from "lucide-react";
 import type { MemberProfileDetail, PublicLookupItem } from "@/lib/contracts";
 import { apiRequest } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
+import { PhotoLightbox } from "./PhotoLightbox";
 import { BusyButtonContent, StatusBadge } from "./UiPrimitives";
 
 type ProfileDetail = MemberProfileDetail;
@@ -48,6 +49,7 @@ export function Stage2BiodataClient({
   const isVerified = VERIFIED_STATES.has(detail.caseInfo?.state ?? "");
   const isClosed = detail.caseInfo?.state === "Closed";
   const [isEditing, setIsEditing] = useState(false);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [heightCm, setHeightCm] = useState(detail.profile.heightCm?.toString() ?? "165");
   const [diet, setDiet] = useState(detail.profile.diet ?? "veg");
   const [smoke, setSmoke] = useState(detail.profile.smoke ?? "no");
@@ -385,17 +387,24 @@ export function Stage2BiodataClient({
             <section className="lp-card space-y-3 p-5">
               <h2 className="font-display text-xl font-semibold">Photos</h2>
               <div className="grid gap-3 sm:grid-cols-3">
-                {visiblePhotos.map((ph) => (
+                {visiblePhotos.map((ph, idx) => (
                   <div
                     key={ph.id}
                     className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5 text-xs"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={ph.thumbUrl}
-                      alt="Profile photo"
-                      className="h-44 w-full rounded-lg object-cover"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setLightboxIdx(idx)}
+                      aria-label={`View photo ${idx + 1} full size`}
+                      className="block w-full cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent-gold)]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={ph.thumbUrl}
+                        alt="Profile photo"
+                        className="aspect-square w-full rounded-lg object-cover object-top transition duration-200 hover:scale-[1.03]"
+                      />
+                    </button>
                     <div className="mt-2 flex items-center justify-between">
                       <StatusBadge label={ph.moderationStatus} />
                       <span className="text-[var(--ink-muted)]">
@@ -1035,7 +1044,7 @@ export function Stage2BiodataClient({
 
             {visiblePhotos.length > 0 ? (
               <div className="grid gap-3 sm:grid-cols-3">
-                {visiblePhotos.map((ph) => (
+                {visiblePhotos.map((ph, idx) => (
                   <div
                     key={ph.id}
                     className="relative rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs"
@@ -1050,12 +1059,19 @@ export function Stage2BiodataClient({
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={ph.thumbUrl}
-                      alt="Uploaded profile photo"
-                      className="h-32 w-full rounded-lg object-cover"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setLightboxIdx(idx)}
+                      aria-label={`View photo ${idx + 1} full size`}
+                      className="block w-full cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent-gold)]"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={ph.thumbUrl}
+                        alt="Uploaded profile photo"
+                        className="aspect-square w-full rounded-lg object-cover object-top transition duration-200 hover:scale-[1.03]"
+                      />
+                    </button>
                     <div className="mt-2 flex items-center justify-between">
                       <StatusBadge label={ph.moderationStatus} />
                       <span>
@@ -1083,6 +1099,16 @@ export function Stage2BiodataClient({
           </div>
         </form>
       )}
+
+      <PhotoLightbox
+        images={visiblePhotos.map((ph, idx) => ({
+          src: ph.thumbUrl,
+          alt: `${detail.profile.subjectName} photo ${idx + 1}`,
+          caption: `${ph.moderationStatus} · ${ph.width}×${ph.height}`,
+        }))}
+        initialIndex={lightboxIdx}
+        onClose={() => setLightboxIdx(null)}
+      />
     </div>
   );
 }

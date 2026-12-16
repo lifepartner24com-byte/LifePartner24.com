@@ -31,6 +31,8 @@ function renderTemplatedText(templateKey: string, varsJson: string): string {
         return `We tried calling you regarding ${ref}. Request a callback anytime from your dashboard.`;
       case "stage2_open":
         return `Stage 2 biodata, photos, and privacy controls are now open for ${ref}.`;
+      case "stage2_unlocked":
+        return `Update for ${ref}. Please open your Biodata tab to make any requested updates.`;
       case "changes_requested":
         return `Our team will call you regarding updates for ${ref}.`;
       case "profile_active":
@@ -55,9 +57,11 @@ function renderTemplatedText(templateKey: string, varsJson: string): string {
 export function MemberNotificationsClient({
   csrfToken,
   initialItems,
+  requiresStage1 = false,
 }: {
   csrfToken: string;
   initialItems: MemberNotificationRow[];
+  requiresStage1?: boolean;
 }) {
   const { pushToast } = useAppShell();
   const [items, setItems] = useState(initialItems);
@@ -90,8 +94,8 @@ export function MemberNotificationsClient({
         <EmptyStateCard
           title="No notifications yet"
           description="Updates about verification calls, match interests, and scheduled meetings appear here."
-          actionHref="/account"
-          actionLabel="Back to Dashboard"
+          actionHref={requiresStage1 ? "/account/profiles/new" : "/account"}
+          actionLabel={requiresStage1 ? "Back to Biodata" : "Back to Dashboard"}
         />
       ) : (
         <ul className="space-y-3">

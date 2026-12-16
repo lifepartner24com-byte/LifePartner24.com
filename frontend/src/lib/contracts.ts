@@ -315,6 +315,8 @@ export interface PublicMatchProfileCard {
   ageYears: number;
   heightCm: number | null;
   maritalStatus: string;
+  religionLabel?: string | null;
+  casteLabel?: string | null;
   motherTongueLabel: string | null;
   currentCity: string | null;
   educationSummary: string | null;

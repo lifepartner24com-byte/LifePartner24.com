@@ -196,7 +196,10 @@ export function MemberShell({
                   const Icon = item.icon;
                   const active = isActive(item.href);
                   const isPending = pendingHref === item.href;
-                  const locked = requiresStage1 && item.href !== "/account/profiles/new";
+                  const locked =
+                    requiresStage1 &&
+                    item.href !== "/account/profiles/new" &&
+                    item.href !== "/account/notifications";
                   if (locked) {
                     return (
                       <li key={item.href}>
@@ -371,7 +374,10 @@ export function MemberShell({
                       {section.items.map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
-                        const locked = requiresStage1 && item.href !== "/account/profiles/new";
+                        const locked =
+                          requiresStage1 &&
+                          item.href !== "/account/profiles/new" &&
+                          item.href !== "/account/notifications";
                         if (locked) {
                           return (
                             <div

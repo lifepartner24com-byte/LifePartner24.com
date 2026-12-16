@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { apiRequest, formatInrFromPaise, formatIstDateTime } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
+import { PhotoLightbox } from "./PhotoLightbox";
 import { BusyButtonContent, StatusBadge } from "./UiPrimitives";
 
 export interface AdminUserWorkspaceData {
@@ -181,6 +182,7 @@ export function AdminUserDetailClient({
   const [data, setData] = useState(initialData);
   const [tab, setTab] = useState<"biodata" | "payments" | "matches">("biodata");
   const [busy, setBusy] = useState<string | null>(null);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
   // Request changes modal
   const [changesOpen, setChangesOpen] = useState(false);
@@ -650,17 +652,24 @@ export function AdminUserDetailClient({
                 <p className="text-xs text-[var(--ink-muted)]">No photos uploaded yet.</p>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                  {data.photos.map((ph) => (
+                  {data.photos.map((ph, idx) => (
                     <div
                       key={ph.id}
                       className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5 text-xs"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={ph.previewUrl}
-                        alt={`Photo for ${data.profile!.subjectName}`}
-                        className="h-40 w-full rounded-lg object-cover"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIdx(idx)}
+                        aria-label={`Enlarge photo ${idx + 1} for ${data.profile!.subjectName}`}
+                        className="block w-full cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--accent-gold)]"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={ph.previewUrl}
+                          alt={`Photo for ${data.profile!.subjectName}`}
+                          className="aspect-square w-full rounded-lg object-cover object-top transition duration-200 hover:scale-[1.03]"
+                        />
+                      </button>
                       <div className="mt-2 flex items-center justify-between">
                         <StatusBadge label={ph.moderationStatus} />
                         <span className="text-[10px] text-[var(--ink-muted)]">
@@ -1305,6 +1314,16 @@ export function AdminUserDetailClient({
           </form>
         </div>
       ) : null}
+
+      <PhotoLightbox
+        images={data.photos.map((ph, idx) => ({
+          src: ph.previewUrl,
+          alt: `${displayName} photo ${idx + 1}`,
+          caption: `${displayName} · ${ph.moderationStatus} · ${ph.width}×${ph.height}`,
+        }))}
+        initialIndex={lightboxIdx}
+        onClose={() => setLightboxIdx(null)}
+      />
     </div>
   );
 }

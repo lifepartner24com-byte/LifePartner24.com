@@ -22,6 +22,8 @@ export interface PublicMatchProfileCard {
   ageYears: number;
   heightCm: number | null;
   maritalStatus: string;
+  religionLabel: string | null;
+  casteLabel: string | null;
   motherTongueLabel: string | null;
   currentCity: string | null;
   educationSummary: string | null;
@@ -80,6 +82,10 @@ async function hydrateMatchCards(
     dobEnc: unknown;
     maritalStatus: string;
     heightCm: number | null;
+    religionId?: string | null;
+    casteId?: string | null;
+    denominationId?: string | null;
+    communityOther?: string | null;
     motherTongueId: string | null;
     cityId: string | null;
     stateId: string;
@@ -105,7 +111,9 @@ async function hydrateMatchCards(
     cIds.length > 0
       ? cols.cases.findAll({ id: { $in: cIds } }, { projection: { id: 1, refCode: 1 } })
       : Promise.resolve([]),
-    cols.lookupItems.findAll({ listKey: { $in: ["mother_tongue", "city", "state"] } }),
+    cols.lookupItems.findAll({
+      listKey: { $in: ["religion", "caste", "denomination", "mother_tongue", "city", "state"] },
+    }),
   ]);
 
   const bioMap = new Map(biodataDocs.map((b) => [b.profileId, b]));
@@ -154,6 +162,12 @@ async function hydrateMatchCards(
       ageYears: calcAgeYears(dobIso),
       heightCm: p.heightCm ?? null,
       maritalStatus: p.maritalStatus,
+      religionLabel: p.religionId ? (lookupMap.get(p.religionId) ?? null) : null,
+      casteLabel:
+        (p.casteId ? lookupMap.get(p.casteId) : null) ??
+        (p.denominationId ? lookupMap.get(p.denominationId) : null) ??
+        p.communityOther ??
+        null,
       motherTongueLabel: p.motherTongueId ? (lookupMap.get(p.motherTongueId) ?? null) : null,
       currentCity: cityLabel,
       educationSummary: p.educationSummary ?? null,

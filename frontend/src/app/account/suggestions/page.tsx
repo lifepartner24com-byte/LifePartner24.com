@@ -5,7 +5,7 @@ import {
   type SuggestionCardItem,
 } from "@/components/MemberSuggestionsClient";
 import { fetchBackendSsr, UnauthorizedError } from "@/lib/backendClient";
-import type { FindMatchesPayload, MemberDashboardSummary } from "@/lib/contracts";
+import type { FindMatchesPayload, MemberDashboardSummary, PublicLookupItem } from "@/lib/contracts";
 
 export const dynamic = "force-dynamic";
 
@@ -17,15 +17,20 @@ export default async function MemberSuggestionsPage({
   const query = await searchParams;
   const qs = query.caseId ? `?caseId=${encodeURIComponent(query.caseId)}` : "";
 
-  let payload: {
+  type SuggestionsPayload = {
     csrfToken: string;
     dashboard: MemberDashboardSummary;
     activeCaseId: string | null;
     suggestions: SuggestionCardItem[];
     findMatches: FindMatchesPayload;
   };
+  let payload: SuggestionsPayload;
+  let lookupsRes: { lookups: Record<string, PublicLookupItem[]> };
   try {
-    payload = await fetchBackendSsr(`/api/internal/ssr/account/suggestions${qs}`);
+    [payload, lookupsRes] = await Promise.all([
+      fetchBackendSsr<SuggestionsPayload>(`/api/internal/ssr/account/suggestions${qs}`),
+      fetchBackendSsr<{ lookups: Record<string, PublicLookupItem[]> }>("/api/lookups"),
+    ]);
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       redirect("/login?next=/account/suggestions");
@@ -66,6 +71,7 @@ export default async function MemberSuggestionsPage({
         selectedCaseId={payload.activeCaseId}
         initialItems={payload.suggestions}
         findMatches={payload.findMatches}
+        lookups={lookupsRes.lookups}
       />
     </MemberShell>
   );

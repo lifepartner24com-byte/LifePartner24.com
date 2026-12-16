@@ -7,6 +7,7 @@ import { Eye, Phone } from "lucide-react";
 import type { StaffCaseWorkspace } from "@/lib/contracts";
 import { apiRequest, formatInrFromPaise } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
+import { PhotoLightbox } from "./PhotoLightbox";
 import { StatusBadge, WatermarkOverlay } from "./UiPrimitives";
 
 type Workspace = StaffCaseWorkspace;
@@ -22,6 +23,7 @@ export function AdminCaseClient({
   const { pushToast } = useAppShell();
   const [ws, setWs] = useState(initialWorkspace);
   const [revealedPhone, setRevealedPhone] = useState<string | null>(null);
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [fullProfile, setFullProfile] = useState<{
     dobIso: string;
     watermark: string;
@@ -301,14 +303,21 @@ export function AdminCaseClient({
                 Uploaded Photographs ({fullProfile.photos.length})
               </p>
               <div className="flex flex-wrap gap-3">
-                {fullProfile.photos.map((ph) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                {fullProfile.photos.map((ph, idx) => (
+                  <button
                     key={ph.id}
-                    src={ph.previewUrl}
-                    alt="Member photograph"
-                    className="h-24 w-20 rounded-lg border border-[var(--border-subtle)] object-cover"
-                  />
+                    type="button"
+                    onClick={() => setLightboxIdx(idx)}
+                    aria-label={`Enlarge member photo ${idx + 1}`}
+                    className="cursor-zoom-in overflow-hidden rounded-lg border border-[var(--border-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--accent-gold)]"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={ph.previewUrl}
+                      alt="Member photograph"
+                      className="h-24 w-24 object-cover object-top transition duration-200 hover:scale-105"
+                    />
+                  </button>
                 ))}
               </div>
             </div>
@@ -462,6 +471,16 @@ export function AdminCaseClient({
           </div>
         ) : null}
       </section>
+
+      <PhotoLightbox
+        images={(fullProfile?.photos ?? []).map((ph, idx) => ({
+          src: ph.previewUrl,
+          alt: `Member photograph ${idx + 1}`,
+          caption: ph.moderationStatus,
+        }))}
+        initialIndex={lightboxIdx}
+        onClose={() => setLightboxIdx(null)}
+      />
     </div>
   );
 }
