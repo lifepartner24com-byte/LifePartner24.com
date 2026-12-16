@@ -1017,7 +1017,7 @@ export function Stage2BiodataClient({
                 <span className="block text-sm font-semibold">Upload Photograph (JPEG/PNG/WebP)</span>
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
                   onChange={(e) => handleFileUpload("photo", e.target.files?.[0] ?? null)}
                   className="mt-2 block w-full text-xs"
                 />

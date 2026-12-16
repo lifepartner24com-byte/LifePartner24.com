@@ -13,7 +13,7 @@ import { generateId, hmacKeyedHash, timingSafeEqualBuffers } from "./crypto";
 import type { AvScanner } from "./avScanner";
 
 export const MAX_PHOTO_INPUT_BYTES = 10 * 1024 * 1024; // 10 MB
-export const MIN_PHOTO_SHORT_EDGE_PX = 600;
+export const MIN_PHOTO_SHORT_EDGE_PX = 200;
 export const MAX_PHOTO_OUTPUT_DIM_PX = 1600;
 export const MAX_DECODE_PIXELS = 40_000_000;
 
@@ -293,7 +293,7 @@ export async function processPhotoUpload(
 
   const pipeline = sharp(inputBuf, {
     limitInputPixels: MAX_DECODE_PIXELS,
-    failOn: "error",
+    failOn: "truncated",
   }).rotate();
 
   const meta = await pipeline.metadata();
@@ -317,7 +317,7 @@ export async function processPhotoUpload(
 
   const avifRes = await resized
     .clone()
-    .avif({ quality: 55 })
+    .avif({ quality: 55, effort: 2 })
     .toBuffer({ resolveWithObject: true });
 
   const sha256 = crypto.createHash("sha256").update(webpRes.data).digest();

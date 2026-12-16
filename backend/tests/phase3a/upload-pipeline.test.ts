@@ -139,8 +139,8 @@ describe("Upload Pipeline (EXIF Strip, Magic Bytes, PDF CDR, AV, GridFS, Signed 
       }),
     ).rejects.toThrow(ValidationError);
 
-    // 2. Reject < 600px short edge
-    const smallJpeg = await makeTestJpegWithExif(400, 700);
+    // 2. Reject < 200px short edge
+    const smallJpeg = await makeTestJpegWithExif(150, 700);
     await expect(
       uploadMemberPhoto(a.member, {
         profileId: a.profileId,

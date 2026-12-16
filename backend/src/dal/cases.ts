@@ -150,6 +150,25 @@ export async function submitStage1Case(
 
   return withTransaction(async (txDb) => {
     const txCols = getCollections(txDb);
+
+    // Prevent duplicate profile/case creation on double-submit or retry for the same person
+    const existingSamePerson = await txCols.profiles.findOne({
+      accountId: principal.accountId,
+      dupKeyHash,
+      deletedAt: null,
+    });
+    if (existingSamePerson?.currentCaseId) {
+      const existingCase = await txCols.cases.findOne({ id: existingSamePerson.currentCaseId });
+      if (existingCase && existingCase.state !== "Closed") {
+        return {
+          profileId: existingSamePerson.id,
+          caseId: existingCase.id,
+          refCode: existingCase.refCode,
+          state: existingCase.state as CaseState,
+        };
+      }
+    }
+
     if (input.phone && input.phone.trim()) {
       let phoneE164: string;
       try {

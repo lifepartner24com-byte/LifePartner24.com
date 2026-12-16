@@ -12,12 +12,15 @@ import {
   Lock,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { apiRequest } from "@/lib/format";
+import { useSidebarCollapsed } from "@/lib/useSidebarCollapsed";
 import { ThreadSnapSpinner, WeddingRingsSpinner } from "./UiPrimitives";
 
 export function MemberShell({
@@ -35,6 +38,7 @@ export function MemberShell({
   const router = useRouter();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed("lp24:member-sidebar-collapsed");
   const [loggingOut, setLoggingOut] = useState(false);
   const [pendingNav, setPendingNav] = useState<{ href: string; from: string } | null>(null);
   const pendingHref = pendingNav && pendingNav.from === pathname ? pendingNav.href : null;
@@ -96,7 +100,11 @@ export function MemberShell({
       </a>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:overflow-hidden lg:border-r lg:border-[#2e2c36] lg:bg-[#19181f] lg:text-white">
+      <aside
+        className={`hidden transition-all duration-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:flex-col lg:overflow-hidden lg:border-r lg:border-[#2e2c36] lg:bg-[#19181f] lg:text-white ${
+          collapsed ? "lg:w-[74px]" : "lg:w-64"
+        }`}
+      >
         <Image
           src="/images/member-sidebar-bg.jpg"
           alt=""
@@ -109,7 +117,11 @@ export function MemberShell({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#19181f]/90 via-[#19181f]/75 via-55% to-transparent"
         />
-        <div className="relative z-10 flex h-16 items-center border-b border-white/10 px-5">
+        <div
+          className={`relative z-10 flex h-16 items-center border-b border-white/10 ${
+            collapsed ? "justify-center px-2" : "px-5"
+          }`}
+        >
           <div className="flex items-center gap-2.5">
             <Image
               src="/brand/logo.jpg"
@@ -117,29 +129,39 @@ export function MemberShell({
               width={400}
               height={400}
               unoptimized
-              className="h-9 w-9 rounded-xl bg-white/15 object-contain p-1 ring-1 ring-[#ded1a3]/40 backdrop-blur-xs"
+              className="h-9 w-9 shrink-0 rounded-xl bg-white/15 object-contain p-1 ring-1 ring-[#ded1a3]/40 backdrop-blur-xs"
             />
-            <span className="leading-tight">
-              <span className="block font-display text-base font-semibold tracking-tight text-white">
-                Lifepartner24
+            {!collapsed ? (
+              <span className="leading-tight">
+                <span className="block font-display text-base font-semibold tracking-tight text-white">
+                  Lifepartner24
+                </span>
+                <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#ded1a3] uppercase">
+                  Member Portal
+                </span>
               </span>
-              <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#ded1a3] uppercase">
-                Member Portal
-              </span>
-            </span>
+            ) : null}
           </div>
         </div>
 
         <nav
           aria-label="Member portal navigation"
-          className="relative z-10 flex-1 space-y-6 overflow-y-auto px-3.5 py-5"
+          className={`relative z-10 flex-1 space-y-5 overflow-y-auto py-5 ${
+            collapsed ? "px-2.5" : "px-3.5"
+          }`}
         >
-          {navGroups.map((section) => (
+          {navGroups.map((section, sectionIdx) => (
             <div key={section.group}>
-              <p className="px-3 text-[10px] font-semibold tracking-[0.18em] text-white/55 uppercase">
-                {section.group}
-              </p>
-              <ul className="mt-2 space-y-1">
+              {collapsed ? (
+                sectionIdx > 0 ? (
+                  <div className="mx-auto mb-3 h-px w-8 bg-white/15" aria-hidden="true" />
+                ) : null
+              ) : (
+                <p className="px-3 text-[10px] font-semibold tracking-[0.18em] text-white/55 uppercase">
+                  {section.group}
+                </p>
+              )}
+              <ul className={`${collapsed ? "space-y-1.5" : "mt-2 space-y-1"}`}>
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href);
@@ -150,14 +172,18 @@ export function MemberShell({
                       <li key={item.href}>
                         <div
                           aria-disabled="true"
-                          title="Complete Stage 1 profile details first"
-                          className="flex cursor-not-allowed items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium text-white/40"
+                          title={`${item.label} (Locked until verified)`}
+                          className={`flex cursor-not-allowed items-center rounded-xl py-2 text-sm font-medium text-white/40 ${
+                            collapsed ? "justify-center px-2" : "justify-between gap-3 px-3"
+                          }`}
                         >
                           <span className="flex items-center gap-3">
                             <Icon className="h-4 w-4 shrink-0 text-white/30" aria-hidden="true" />
-                            <span>{item.label}</span>
+                            {!collapsed ? <span>{item.label}</span> : null}
                           </span>
-                          <Lock className="h-3.5 w-3.5 shrink-0 text-white/35" aria-hidden="true" />
+                          {!collapsed ? (
+                            <Lock className="h-3.5 w-3.5 shrink-0 text-white/35" aria-hidden="true" />
+                          ) : null}
                         </div>
                       </li>
                     );
@@ -166,30 +192,42 @@ export function MemberShell({
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        title={collapsed ? item.label : undefined}
                         onClick={() => {
                           if (item.href !== pathname) {
                             setPendingNav({ href: item.href, from: pathname });
                           }
                         }}
-                        className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${active
-                          ? "bg-white/15 text-white ring-1 ring-[#ded1a3]/45 backdrop-blur-xs"
-                          : "text-white/80 hover:bg-white/10 hover:text-white"
-                          }`}
+                        className={`relative flex items-center rounded-xl py-2 text-sm font-medium transition ${
+                          collapsed ? "justify-center px-2" : "justify-between gap-3 px-3"
+                        } ${
+                          active
+                            ? "bg-white/15 text-white ring-1 ring-[#ded1a3]/45 backdrop-blur-xs"
+                            : "text-white/80 hover:bg-white/10 hover:text-white"
+                        }`}
                       >
                         <span className="flex items-center gap-3">
                           <Icon
-                            className={`h-4 w-4 shrink-0 ${active ? "text-[#ded1a3]" : "text-white/60"
-                              }`}
+                            className={`h-4 w-4 shrink-0 ${
+                              active ? "text-[#ded1a3]" : "text-white/60"
+                            }`}
                             aria-hidden="true"
                           />
-                          <span>{item.label}</span>
+                          {!collapsed ? <span>{item.label}</span> : null}
                         </span>
-                        {isPending ? (
-                          <WeddingRingsSpinner size="sm" />
+                        {!collapsed ? (
+                          isPending ? (
+                            <WeddingRingsSpinner size="sm" />
+                          ) : item.badge ? (
+                            <span className="rounded-full bg-[var(--accent-pink)] px-2 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                              {item.badge}
+                            </span>
+                          ) : null
                         ) : item.badge ? (
-                          <span className="rounded-full bg-[var(--accent-pink)] px-2 py-0.5 text-[10px] font-semibold text-white tabular-nums">
-                            {item.badge}
-                          </span>
+                          <span
+                            className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-[var(--accent-pink)]"
+                            aria-label={`${item.badge} unread`}
+                          />
                         ) : null}
                       </Link>
                     </li>
@@ -201,27 +239,43 @@ export function MemberShell({
         </nav>
 
         {!requiresStage1 ? (
-          <div className="relative z-10 border-t border-white/10 p-4">
+          <div className={`relative z-10 border-t border-white/10 ${collapsed ? "p-3" : "p-4"}`}>
             <Link
               href="/"
-              className="inline-flex min-h-[38px] w-full items-center gap-2 rounded-xl border border-white/25 bg-[#19181f]/65 px-3 py-2 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition hover:bg-white/20"
+              title={collapsed ? "Public Website" : undefined}
+              className={`inline-flex min-h-[38px] w-full items-center rounded-xl border border-white/25 bg-[#19181f]/65 py-2 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition hover:bg-white/20 ${
+                collapsed ? "justify-center px-2" : "gap-2 px-3"
+              }`}
             >
-              <Home className="h-3.5 w-3.5 text-[#ded1a3]" aria-hidden="true" />
-              <span>Public Website</span>
+              <Home className="h-3.5 w-3.5 shrink-0 text-[#ded1a3]" aria-hidden="true" />
+              {!collapsed ? <span>Public Website</span> : null}
             </Link>
           </div>
-        ) : (
+        ) : !collapsed ? (
           <div className="relative z-10 border-t border-white/10 p-4 text-[11px] leading-relaxed text-white/75">
             Submit your Biodata &amp; await Admin verification to unlock the rest of the website.
+          </div>
+        ) : (
+          <div
+            title="Submit your Biodata & await Admin verification to unlock the rest of the website."
+            className="relative z-10 flex justify-center border-t border-white/10 p-3 text-white/50"
+          >
+            <Lock className="h-4 w-4" aria-hidden="true" />
           </div>
         )}
       </aside>
 
       {/* Main Column */}
-      <div className="relative flex min-h-screen flex-1 flex-col bg-[#faf9f1] bg-[url('/images/member-portal-bg.jpg')] bg-[length:100%_100%] bg-fixed bg-center lg:pl-64">
+      <div
+        className={`relative flex min-h-screen flex-1 flex-col bg-[#faf9f1] bg-[url('/images/member-portal-bg.jpg')] bg-[length:100%_100%] bg-fixed bg-center transition-all duration-200 ${
+          collapsed ? "lg:pl-[74px]" : "lg:pl-64"
+        }`}
+      >
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 bg-[#faf9f1]/55 lg:left-64"
+          className={`pointer-events-none fixed inset-0 bg-[#faf9f1]/55 transition-all duration-200 ${
+            collapsed ? "lg:left-[74px]" : "lg:left-64"
+          }`}
         />
         <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/85 backdrop-blur">
           <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -234,6 +288,19 @@ export function MemberShell({
                 className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] lg:hidden"
               >
                 {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] transition hover:border-[var(--accent-gold)] hover:text-[var(--ink-primary)] lg:inline-flex"
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                )}
               </button>
               <div className="min-w-0">
                 <p className="whitespace-nowrap text-[10px] font-semibold tracking-[0.14em] leading-none text-[var(--accent-gold-text)] uppercase lg:hidden">

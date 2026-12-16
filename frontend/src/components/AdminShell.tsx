@@ -10,6 +10,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShieldCheck,
   Users,
@@ -17,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { apiRequest } from "@/lib/format";
+import { useSidebarCollapsed } from "@/lib/useSidebarCollapsed";
 import { useAppShell } from "./AppProviders";
 import { WeddingRingsSpinner } from "./UiPrimitives";
 
@@ -60,6 +63,7 @@ export function AdminShell({
   const router = useRouter();
   const { pushToast } = useAppShell();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed("lp24:admin-sidebar-collapsed");
   const [pendingNav, setPendingNav] = useState<{ href: string; from: string } | null>(null);
   const pendingHref = pendingNav && pendingNav.from === pathname ? pendingNav.href : null;
 
@@ -87,33 +91,52 @@ export function AdminShell({
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)] lg:flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-[#2e2c36] lg:bg-[#1e1d24] lg:text-white">
-        <div className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
-          <Link href="/admin" className="flex items-center gap-2.5">
+      <aside
+        className={`hidden transition-all duration-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:flex-col lg:border-r lg:border-[#2e2c36] lg:bg-[#1e1d24] lg:text-white ${
+          collapsed ? "lg:w-[74px]" : "lg:w-64"
+        }`}
+      >
+        <div
+          className={`flex h-16 items-center border-b border-white/10 ${
+            collapsed ? "justify-center px-2" : "gap-3 px-5"
+          }`}
+        >
+          <Link href="/admin" className="flex items-center gap-2.5" title="Lifepartner24 Admin">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/brand/logo.jpg"
               alt="Lifepartner24"
-              className="h-8 w-8 rounded-lg bg-white object-contain p-0.5"
+              className="h-8 w-8 shrink-0 rounded-lg bg-white object-contain p-0.5"
             />
-            <div className="leading-tight">
-              <span className="block font-display text-base font-semibold text-white">
-                Lifepartner24
-              </span>
-              <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#ded1a3] uppercase">
-                Admin Console
-              </span>
-            </div>
+            {!collapsed ? (
+              <div className="leading-tight">
+                <span className="block font-display text-base font-semibold text-white">
+                  Lifepartner24
+                </span>
+                <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#ded1a3] uppercase">
+                  Admin Console
+                </span>
+              </div>
+            ) : null}
           </Link>
         </div>
 
-        <nav aria-label="Admin navigation" className="flex-1 space-y-5 overflow-y-auto px-3.5 py-5">
-          {ADMIN_NAV_GROUPS.map((section) => (
+        <nav
+          aria-label="Admin navigation"
+          className={`flex-1 space-y-5 overflow-y-auto py-5 ${collapsed ? "px-2.5" : "px-3.5"}`}
+        >
+          {ADMIN_NAV_GROUPS.map((section, sectionIdx) => (
             <div key={section.group}>
-              <p className="px-3 text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">
-                {section.group}
-              </p>
-              <ul className="mt-2 space-y-1">
+              {collapsed ? (
+                sectionIdx > 0 ? (
+                  <div className="mx-auto mb-3 h-px w-8 bg-white/15" aria-hidden="true" />
+                ) : null
+              ) : (
+                <p className="px-3 text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">
+                  {section.group}
+                </p>
+              )}
+              <ul className={`${collapsed ? "space-y-1.5" : "mt-2 space-y-1"}`}>
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href, item.exact);
@@ -122,12 +145,15 @@ export function AdminShell({
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        title={collapsed ? item.label : undefined}
                         onClick={() => {
                           if (item.href !== pathname) {
                             setPendingNav({ href: item.href, from: pathname });
                           }
                         }}
-                        className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                        className={`flex items-center rounded-xl py-2 text-sm font-medium transition ${
+                          collapsed ? "justify-center px-2" : "justify-between gap-3 px-3"
+                        } ${
                           active
                             ? "bg-white/12 text-white shadow-xs ring-1 ring-[#ded1a3]/35"
                             : "text-white/70 hover:bg-white/6 hover:text-white"
@@ -140,9 +166,9 @@ export function AdminShell({
                             }`}
                             aria-hidden="true"
                           />
-                          <span>{item.label}</span>
+                          {!collapsed ? <span>{item.label}</span> : null}
                         </span>
-                        {isPending ? <WeddingRingsSpinner size="sm" /> : null}
+                        {!collapsed && isPending ? <WeddingRingsSpinner size="sm" /> : null}
                       </Link>
                     </li>
                   );
@@ -152,21 +178,32 @@ export function AdminShell({
           ))}
         </nav>
 
-        <div className="border-t border-white/10 p-4">
-          <div className="flex items-center gap-2.5 rounded-xl bg-white/5 px-3 py-2.5">
+        <div className={`border-t border-white/10 ${collapsed ? "p-3" : "p-4"}`}>
+          <div
+            title={collapsed ? `${adminName} (${adminEmail})` : undefined}
+            className={`flex items-center rounded-xl bg-white/5 py-2.5 ${
+              collapsed ? "justify-center px-2" : "gap-2.5 px-3"
+            }`}
+          >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#ded1a3]/15 text-[#ded1a3]">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             </span>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-white">{adminName}</p>
-              <p className="truncate text-[11px] text-white/55">{adminEmail}</p>
-            </div>
+            {!collapsed ? (
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">{adminName}</p>
+                <p className="truncate text-[11px] text-white/55">{adminEmail}</p>
+              </div>
+            ) : null}
           </div>
         </div>
       </aside>
 
       {/* Main Column */}
-      <div className="flex min-h-screen flex-1 flex-col lg:pl-64">
+      <div
+        className={`flex min-h-screen flex-1 flex-col transition-all duration-200 ${
+          collapsed ? "lg:pl-[74px]" : "lg:pl-64"
+        }`}
+      >
         <header className="sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3.5 sm:h-16 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
@@ -178,6 +215,19 @@ export function AdminShell({
                 className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] lg:hidden"
               >
                 {drawerOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] transition hover:border-[var(--accent-gold)] hover:text-[var(--ink-primary)] lg:inline-flex"
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                )}
               </button>
               <div className="min-w-0">
                 <p className="whitespace-nowrap text-[10px] font-semibold tracking-[0.14em] leading-none text-[var(--accent-gold-text)] uppercase lg:hidden">

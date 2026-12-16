@@ -462,12 +462,31 @@ export async function authorizeAndReadProtectedFile(
     if (principal.kind === "member") {
       const isOwner = profileRow.accountId === principal.accountId;
       let canViewMatchPhoto = false;
-      if (!isOwner && photo.moderationStatus !== "rejected" && profileRow.isMatchable === 1) {
-        const viewerMatchable = await cols.profiles.findOne(
-          { accountId: principal.accountId, isMatchable: 1, deletedAt: null },
-          { projection: { id: 1 } },
-        );
-        canViewMatchPhoto = Boolean(viewerMatchable);
+      if (!isOwner && photo.moderationStatus !== "rejected") {
+        if (profileRow.isMatchable === 1) {
+          const viewerMatchable = await cols.profiles.findOne(
+            { accountId: principal.accountId, isMatchable: 1, deletedAt: null },
+            { projection: { id: 1 } },
+          );
+          canViewMatchPhoto = Boolean(viewerMatchable);
+        }
+        if (!canViewMatchPhoto) {
+          const viewerProfiles = await cols.profiles.findAll(
+            { accountId: principal.accountId, deletedAt: null },
+            { projection: { id: 1 } },
+          );
+          const viewerIds = viewerProfiles.map((p) => p.id);
+          if (viewerIds.length > 0) {
+            const sharedIntro = await cols.introductions.findOne({
+              state: "shared",
+              $or: [
+                { aProfileId: profileRow.id, bProfileId: { $in: viewerIds } },
+                { bProfileId: profileRow.id, aProfileId: { $in: viewerIds } },
+              ],
+            });
+            canViewMatchPhoto = Boolean(sharedIntro);
+          }
+        }
       }
       if (!isOwner && !canViewMatchPhoto) {
         throw new NotFoundError("File not found");

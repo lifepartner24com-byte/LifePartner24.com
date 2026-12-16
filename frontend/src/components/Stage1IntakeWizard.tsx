@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Save, Upload, X } from "lucide-react";
 import type { PublicLookupItem } from "@/lib/contracts";
@@ -149,6 +149,7 @@ export function Stage1IntakeWizard({
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("Submitting...");
   const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   const religions = lookups.religion ?? [];
   const castes = (lookups.caste ?? []).filter((c) => c.parentId === form.religionId);
@@ -198,6 +199,7 @@ export function Stage1IntakeWizard({
     fd.set("file", file);
     const res = await fetch(kind === "photo" ? "/api/uploads/photo" : "/api/uploads/document", {
       method: "POST",
+      credentials: "same-origin",
       headers: { "x-csrf-token": csrfToken },
       body: fd,
     });
@@ -209,6 +211,7 @@ export function Stage1IntakeWizard({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
 
     if (
@@ -221,6 +224,7 @@ export function Stage1IntakeWizard({
       return;
     }
 
+    submittingRef.current = true;
     setBusy(true);
     setBusyLabel("Submitting biodata...");
     try {
@@ -280,32 +284,45 @@ export function Stage1IntakeWizard({
       });
 
       // Upload any selected photos & PDF right after profile creation
+      const uploadErrors: string[] = [];
       if (photoFiles.length > 0 || pdfFile) {
         setBusyLabel("Uploading photos...");
         for (const f of photoFiles) {
           try {
             await uploadSingleFile("photo", res.profileId, f);
-          } catch {
-            // Non-blocking: user can re-upload from their Biodata page
+          } catch (uploadErr) {
+            uploadErrors.push(
+              `${f.name}: ${uploadErr instanceof Error ? uploadErr.message : "Upload failed"}`,
+            );
           }
         }
         if (pdfFile) {
           try {
             await uploadSingleFile("document", res.profileId, pdfFile);
-          } catch {
-            // Non-blocking
+          } catch (uploadErr) {
+            uploadErrors.push(
+              `${pdfFile.name}: ${uploadErr instanceof Error ? uploadErr.message : "Upload failed"}`,
+            );
           }
         }
       }
 
-      pushToast(`Biodata submitted (${res.refCode}). Our team will call you shortly.`, "success");
-      router.push("/account/profiles/new");
+      setBusyLabel("Redirecting...");
+      if (uploadErrors.length > 0) {
+        pushToast(
+          `Biodata submitted (${res.refCode}), but some files could not upload: ${uploadErrors[0]}. You can retry from Edit Biodata.`,
+          "error",
+        );
+      } else {
+        pushToast(`Biodata submitted (${res.refCode}). Our team will call you shortly.`, "success");
+      }
+      router.replace("/account/profiles/new");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not submit biodata.");
-    } finally {
+      submittingRef.current = false;
       setBusy(false);
       setBusyLabel("Submitting...");
+      setError(err instanceof Error ? err.message : "Could not submit biodata.");
     }
   };
 
@@ -1107,7 +1124,7 @@ export function Stage1IntakeWizard({
                   </span>
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
                     multiple
                     onChange={(e) => {
                       const picked = Array.from(e.target.files ?? []);
