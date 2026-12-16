@@ -1890,8 +1890,16 @@ export async function adminUpdateCasePayment(
     const caseRow = await txCols.cases.findOne({ id: input.caseId });
     if (!caseRow) throw new NotFoundError("Case not found");
 
-    const feeTotalPaise = Math.max(0, Math.round(input.feeTotalPaise));
-    const amountPaidPaise = Math.max(0, Math.round(input.amountPaidPaise));
+    const existingFee = (caseRow as { feeTotalPaise?: number }).feeTotalPaise ?? 0;
+    const existingPaid = (caseRow as { amountPaidPaise?: number }).amountPaidPaise ?? 0;
+    const feeTotalPaise =
+      input.processAction === "accept" && existingFee > 0 && input.feeTotalPaise <= 0
+        ? existingFee
+        : Math.max(0, Math.round(input.feeTotalPaise));
+    const amountPaidPaise =
+      input.processAction === "accept"
+        ? Math.max(existingPaid, Math.round(input.amountPaidPaise))
+        : Math.max(0, Math.round(input.amountPaidPaise));
     const pendingPaise = Math.max(0, feeTotalPaise - amountPaidPaise);
     const paymentStatus: "Paid" | "Pending" =
       amountPaidPaise > 0 && pendingPaise === 0 ? "Paid" : "Pending";
@@ -1904,16 +1912,20 @@ export async function adminUpdateCasePayment(
     };
 
     if (input.processAction === "accept") {
-      if (paymentStatus !== "Paid") {
-        throw new ConflictError("Full registration fee must be paid before accepting and unlocking biodata.");
-      }
       if (
-        ["Submitted", "DeskCallPending", "Called", "ConsentVerified", "PaymentPending", "Approved"].includes(
-          caseRow.state,
-        )
+        [
+          "Submitted",
+          "DeskCallPending",
+          "Called",
+          "ConsentVerified",
+          "PaymentPending",
+          "PaymentConfirmed",
+          "Approved",
+        ].includes(caseRow.state)
       ) {
         nextState = "Stage2Open";
         updates.state = "Stage2Open";
+        updates.stage2OpenedAt = now;
         updates.version = caseRow.version + 1;
       }
     } else if (input.processAction === "reject") {

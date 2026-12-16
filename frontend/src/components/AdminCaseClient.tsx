@@ -141,6 +141,29 @@ export function AdminCaseClient({
     }
   };
 
+  const unlockStage2Directly = async () => {
+    setBusy("unlock_stage2");
+    try {
+      await apiRequest("/api/admin/users", {
+        method: "POST",
+        csrfToken,
+        body: {
+          action: "update_payment",
+          caseId: ws.caseInfo.id,
+          feeTotalPaise: 500000,
+          amountPaidPaise: 0,
+          processAction: "accept",
+        },
+      });
+      await reloadWorkspace();
+      pushToast("User verified and Stage 2 biodata unlocked.", "success");
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : "Could not unlock Stage 2.", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
@@ -297,12 +320,31 @@ export function AdminCaseClient({
         <h2 className="font-display text-2xl font-semibold text-[#303039]">Workflow Actions</h2>
 
         <div className="mt-4 flex flex-wrap gap-2.5">
+          {[
+            "Submitted",
+            "DeskCallPending",
+            "Called",
+            "ConsentVerified",
+            "PaymentPending",
+            "PaymentConfirmed",
+            "Approved",
+          ].includes(ws.caseInfo.state) ? (
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void unlockStage2Directly()}
+              className="inline-flex items-center rounded-full bg-[#2E7D4F] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#25663f] disabled:opacity-50"
+            >
+              Verify &amp; Unlock Stage 2 Biodata
+            </button>
+          ) : null}
+
           {ws.caseInfo.state === "DeskCallPending" ? (
             <button
               type="button"
               disabled={busy !== null}
               onClick={() => void runTransition("T04", "Called")}
-              className="lp-btn-primary px-4 py-2 text-xs"
+              className="lp-btn-quiet px-4 py-2 text-xs"
             >
               Mark Verification Call Placed
             </button>
@@ -313,20 +355,9 @@ export function AdminCaseClient({
               type="button"
               disabled={busy !== null}
               onClick={() => void runTransition("T14", "Approved")}
-              className="lp-btn-primary px-4 py-2 text-xs"
+              className="lp-btn-quiet px-4 py-2 text-xs"
             >
               Approve Membership
-            </button>
-          ) : null}
-
-          {ws.caseInfo.state === "Approved" ? (
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => void runTransition("T16", "Stage2Open")}
-              className="lp-btn-primary px-4 py-2 text-xs"
-            >
-              Open Stage 2 Form
             </button>
           ) : null}
 

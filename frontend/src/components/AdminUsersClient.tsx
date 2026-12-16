@@ -772,9 +772,15 @@ export function AdminUsersClient({
 
             <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-xl border border-[var(--border-subtle)]">
               {manageTarget.caseId &&
-              ["Submitted", "PendingCall", "CallAttempted", "ConsentVerified", "Approved"].includes(
-                manageTarget.caseState ?? "",
-              ) ? (
+              [
+                "Submitted",
+                "DeskCallPending",
+                "Called",
+                "ConsentVerified",
+                "PaymentPending",
+                "PaymentConfirmed",
+                "Approved",
+              ].includes(manageTarget.caseState ?? "") ? (
                 <button
                   type="button"
                   disabled={busyId === manageTarget.caseId}
@@ -785,7 +791,7 @@ export function AdminUsersClient({
                   }}
                   className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#8a6d1c] transition hover:bg-[#fbf6e8]"
                 >
-                  <span>Accept &amp; Unlock Biodata</span>
+                  <span>Verify &amp; Unlock Biodata</span>
                   <span className="font-medium opacity-80">Open Stage 2</span>
                 </button>
               ) : null}
@@ -808,10 +814,11 @@ export function AdminUsersClient({
               ) : null}
 
               {manageTarget.caseId &&
-              manageTarget.caseState &&
+              (manageTarget.biodataSubmitted ||
+                ["Stage2Received", "UnderReview"].includes(manageTarget.caseState ?? "")) &&
               manageTarget.caseState !== "Closed" &&
-              !["Active", "MatchSuggested", "MemberInterested", "BothConsented"].includes(
-                manageTarget.caseState,
+              !["Active", "MatchSuggested", "MemberInterested", "CounterpartyFlagged", "BothConsented", "MeetingScheduled"].includes(
+                manageTarget.caseState ?? "",
               ) ? (
                 <>
                   <button
@@ -841,20 +848,28 @@ export function AdminUsersClient({
                     <span>Request Changes</span>
                     <span className="font-medium opacity-80">Notify user</span>
                   </button>
-                  <button
-                    type="button"
-                    disabled={busyId === manageTarget.caseId}
-                    onClick={() => {
-                      const cid = manageTarget.caseId!;
-                      setManageTarget(null);
-                      void reviewProfile(cid, "reject");
-                    }}
-                    className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#b43c3c] transition hover:bg-[#fdf2f2]"
-                  >
-                    <span>Reject</span>
-                    <span className="font-medium opacity-80">Close case</span>
-                  </button>
                 </>
+              ) : null}
+
+              {manageTarget.caseId &&
+              manageTarget.caseState &&
+              manageTarget.caseState !== "Closed" &&
+              !["Active", "MatchSuggested", "MemberInterested", "CounterpartyFlagged", "BothConsented", "MeetingScheduled"].includes(
+                manageTarget.caseState,
+              ) ? (
+                <button
+                  type="button"
+                  disabled={busyId === manageTarget.caseId}
+                  onClick={() => {
+                    const cid = manageTarget.caseId!;
+                    setManageTarget(null);
+                    void reviewProfile(cid, "reject");
+                  }}
+                  className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#b43c3c] transition hover:bg-[#fdf2f2]"
+                >
+                  <span>Reject</span>
+                  <span className="font-medium opacity-80">Close case</span>
+                </button>
               ) : null}
 
               <button
