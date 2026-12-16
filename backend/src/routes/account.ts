@@ -157,6 +157,41 @@ const intakeSchema = z.object({
   cityId: z.string().max(64).optional().nullable(),
   educationSummary: z.string().max(180).optional().nullable(),
   occupationSummary: z.string().max(180).optional().nullable(),
+  heightCm: z.number().int().min(120).max(230).optional().nullable(),
+  motherTongueId: z.string().max(64).optional().nullable(),
+  diet: z.string().max(40).optional().nullable(),
+  smoke: z.string().max(40).optional().nullable(),
+  drink: z.string().max(40).optional().nullable(),
+  employer: z.string().max(120).optional().nullable(),
+  annualIncome: z.string().max(80).optional().nullable(),
+  hobbies: z.string().max(300).optional().nullable(),
+  gotra: z.string().max(80).optional().nullable(),
+  nakshatra: z.string().max(80).optional().nullable(),
+  rashi: z.string().max(80).optional().nullable(),
+  churchDiocese: z.string().max(120).optional().nullable(),
+  family: z
+    .object({
+      fatherName: z.string().max(120).optional(),
+      fatherOccupation: z.string().max(120).optional(),
+      motherName: z.string().max(120).optional(),
+      motherOccupation: z.string().max(120).optional(),
+      siblings: z.string().max(240).optional(),
+      nativePlace: z.string().max(120).optional(),
+    })
+    .optional()
+    .nullable(),
+  preferences: z
+    .object({
+      ageMin: z.number().int().min(18).max(85),
+      ageMax: z.number().int().min(18).max(85),
+      maritalStatuses: z.array(z.string().max(40)).optional(),
+      religionIds: z.array(z.string().max(64)).optional(),
+      casteIds: z.array(z.string().max(64)).optional(),
+      denominationIds: z.array(z.string().max(64)).optional(),
+      otherExpectations: z.string().max(600).optional().nullable(),
+    })
+    .optional()
+    .nullable(),
   preferredCallWindow: z.string().max(120).optional().nullable(),
   callLanguage: z.enum(["en", "te", "hi"]).optional().nullable(),
   subjectCannotConsent: z.boolean().optional(),

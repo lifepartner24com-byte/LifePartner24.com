@@ -22,7 +22,7 @@ import {
 } from "@/services/crypto";
 import { signFileAccessUrl } from "@/services/uploadPipeline";
 import { writeAuditInTx } from "./audit";
-import { getLatestConsentStatus } from "./consents";
+import { getLatestConsentStatus, recordConsent } from "./consents";
 import { enqueueNotificationInTx } from "./notifications";
 import { assertStaffPermission } from "./permissions";
 import {
@@ -79,6 +79,35 @@ export async function submitStage1Case(
     cityId?: string | null;
     educationSummary?: string | null;
     occupationSummary?: string | null;
+    heightCm?: number | null;
+    motherTongueId?: string | null;
+    diet?: string | null;
+    smoke?: string | null;
+    drink?: string | null;
+    employer?: string | null;
+    annualIncome?: string | null;
+    hobbies?: string | null;
+    gotra?: string | null;
+    nakshatra?: string | null;
+    rashi?: string | null;
+    churchDiocese?: string | null;
+    family?: {
+      fatherName?: string;
+      fatherOccupation?: string;
+      motherName?: string;
+      motherOccupation?: string;
+      siblings?: string;
+      nativePlace?: string;
+    } | null;
+    preferences?: {
+      ageMin: number;
+      ageMax: number;
+      maritalStatuses?: string[];
+      religionIds?: string[];
+      casteIds?: string[];
+      denominationIds?: string[];
+      otherExpectations?: string | null;
+    } | null;
     preferredCallWindow?: string | null;
     callLanguage?: string | null;
     subjectCannotConsent?: boolean;
@@ -174,11 +203,11 @@ export async function submitStage1Case(
       educationSummary: input.educationSummary ?? null,
       occupationId: null,
       occupationSummary: input.occupationSummary ?? null,
-      motherTongueId: null,
-      heightCm: null,
-      diet: null,
-      smoking: null,
-      drinking: null,
+      motherTongueId: input.motherTongueId ?? null,
+      heightCm: input.heightCm ?? null,
+      diet: input.diet ?? null,
+      smoking: input.smoke ?? null,
+      drinking: input.drink ?? null,
       preferredCallWindow: input.preferredCallWindow ?? null,
       callLanguage: input.callLanguage ?? null,
       subjectCannotConsent: input.subjectCannotConsent ? 1 : 0,
@@ -254,6 +283,152 @@ export async function submitStage1Case(
         createdAt: now,
       },
     ]);
+
+    // Save unified biodata & partner preferences immediately when provided
+    const encOpt = (col: string, val: string | null | undefined) =>
+      val && val.trim().length > 0
+        ? encryptField("profile_biodata", col, profileId, val.trim())
+        : null;
+
+    const cleanFamily: Record<string, string> = {};
+    if (input.family) {
+      for (const [k, v] of Object.entries(input.family)) {
+        if (typeof v === "string" && v.trim().length > 0) {
+          cleanFamily[k] = v.trim();
+        }
+      }
+    }
+    const hasUnifiedBiodata = Boolean(
+      input.heightCm ||
+        input.motherTongueId ||
+        input.diet ||
+        input.employer?.trim() ||
+        input.annualIncome?.trim() ||
+        input.hobbies?.trim() ||
+        input.gotra?.trim() ||
+        input.nakshatra?.trim() ||
+        input.rashi?.trim() ||
+        input.churchDiocese?.trim() ||
+        Object.keys(cleanFamily).length > 0,
+    );
+
+    if (hasUnifiedBiodata) {
+      const givenBy = input.relationship === "self" ? "subject" : "submitter";
+      for (const ct of [
+        "cat_religion",
+        "cat_caste",
+        "cat_horoscope",
+        "cat_income",
+        "cat_family",
+        "cat_photos",
+      ] as const) {
+        await recordConsent(principal, {
+          profileId,
+          caseId,
+          consentType: ct,
+          status: "granted",
+          givenBy,
+          method: "in_app",
+          noticeVersion: "2026.1",
+          purposeCode: "unified_biodata",
+          now,
+          db: txDb,
+        });
+      }
+
+      await txCols.profileBiodata.insertOne({
+        _id: profileId,
+        profileId,
+        fullName: cleanName,
+        weightKg: null,
+        complexion: null,
+        bodyType: null,
+        disabilityNoteEnc: null,
+        languagesKnown: null,
+        childrenCount: null,
+        hobbies: input.hobbies?.trim() || null,
+        birthTimePlaceEnc: null,
+        gotraEnc: encOpt("gotra_enc", input.gotra),
+        nakshatraEnc: encOpt("nakshatra_enc", input.nakshatra),
+        rashiEnc: encOpt("rashi_enc", input.rashi),
+        doshamEnc: null,
+        churchDiocese: input.churchDiocese?.trim() || null,
+        highestQualificationId: null,
+        institution: null,
+        additionalQualifications: null,
+        designation: null,
+        employer: input.employer?.trim() || null,
+        employmentType: null,
+        workCityId: null,
+        annualIncomeEnc: encOpt("annual_income_enc", input.annualIncome),
+        familyEnc:
+          Object.keys(cleanFamily).length > 0
+            ? encryptField("profile_biodata", "family_enc", profileId, JSON.stringify(cleanFamily))
+            : null,
+        familyContactPhoneEnc: null,
+        alternatePhoneEnc: null,
+        addressEnc: null,
+        pendingChangesEnc: null,
+        submittedAt: now,
+        reviewedAt: null,
+        reviewedBy: null,
+        updatedAt: now,
+      });
+
+      const visGroups = [
+        "full_name",
+        "photos",
+        "income",
+        "family",
+        "horoscope",
+        "employer",
+        "contact",
+      ] as const;
+      await txCols.profileVisibility.insertMany(
+        visGroups.map((grp) => ({
+          _id: `${profileId}:${grp}`,
+          profileId,
+          fieldGroup: grp,
+          level: "staff_only",
+          updatedAt: now,
+        })),
+      );
+    }
+
+    if (input.preferences) {
+      const pMin = Math.max(18, Math.min(85, input.preferences.ageMin));
+      const pMax = Math.max(pMin, Math.min(85, input.preferences.ageMax));
+      await txCols.partnerPreferences.insertOne({
+        _id: profileId,
+        profileId,
+        ageMin: pMin,
+        ageMax: pMax,
+        heightMinCm: null,
+        heightMaxCm: null,
+        maritalStatuses: JSON.stringify(
+          input.preferences.maritalStatuses?.length
+            ? input.preferences.maritalStatuses
+            : ["never_married"],
+        ),
+        religionIds: input.preferences.religionIds?.length
+          ? JSON.stringify(input.preferences.religionIds)
+          : null,
+        casteIds: input.preferences.casteIds?.length
+          ? JSON.stringify(input.preferences.casteIds)
+          : null,
+        denominationIds: input.preferences.denominationIds?.length
+          ? JSON.stringify(input.preferences.denominationIds)
+          : null,
+        educationMinRank: null,
+        occupationIds: null,
+        stateIds: null,
+        cityIds: null,
+        diets: null,
+        strictFlags: JSON.stringify({}),
+        otherExpectations: input.preferences.otherExpectations?.trim() || null,
+        updatedAt: now,
+      });
+    }
 
     // Sync profile_search document (replaces FTS5)
     await txCols.profileSearch.updateOne(

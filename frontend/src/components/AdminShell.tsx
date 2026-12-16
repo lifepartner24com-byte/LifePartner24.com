@@ -4,9 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
-  Activity,
   Calendar,
-  FileCheck2,
   Handshake,
   IndianRupee,
   LayoutDashboard,
@@ -31,13 +29,11 @@ const ADMIN_NAV_GROUPS: ReadonlyArray<{
     items: [
       { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
       { href: "/admin/users", label: "Users & Profiles", icon: Users, exact: false },
-      { href: "/admin/queue", label: "Member Pipeline", icon: Activity, exact: false },
     ],
   },
   {
     group: "Operations",
     items: [
-      { href: "/admin/review", label: "Moderation", icon: FileCheck2, exact: false },
       { href: "/admin/introductions", label: "Match Requests", icon: Handshake, exact: false },
       { href: "/admin/meetings", label: "Meetings", icon: Calendar, exact: false },
       { href: "/admin/ledger", label: "Ledger", icon: IndianRupee, exact: false },

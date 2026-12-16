@@ -62,8 +62,8 @@ export async function uploadMemberPhoto(
     : null;
 
   if (!profileRow || !caseRow) throw new NotFoundError("Profile not found");
-  if (caseRow.state !== "Stage2Open") {
-    throw new ConflictError("Photos can only be uploaded when Stage 2 is open");
+  if (caseRow.state === "Closed") {
+    throw new ConflictError("Photos cannot be uploaded for a closed profile");
   }
 
   const existingPhotoCount = await cols.photos.countDocuments({
@@ -261,8 +261,8 @@ export async function uploadMemberDocument(
       )
     : null;
   if (!profileRow || !caseRow) throw new NotFoundError("Profile not found");
-  if (caseRow.state !== "Stage2Open") {
-    throw new ConflictError("Documents can only be uploaded when Stage 2 is open");
+  if (caseRow.state === "Closed") {
+    throw new ConflictError("Documents cannot be uploaded for a closed profile");
   }
 
   let cdr;

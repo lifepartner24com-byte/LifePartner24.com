@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Pencil, Upload, X } from "lucide-react";
+import { Clock, Lock, Pencil, Upload, X } from "lucide-react";
 import type { MemberProfileDetail, PublicLookupItem } from "@/lib/contracts";
 import { apiRequest } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
@@ -46,7 +46,8 @@ export function Stage2BiodataClient({
   const router = useRouter();
   const { pushToast } = useAppShell();
   const isVerified = VERIFIED_STATES.has(detail.caseInfo?.state ?? "");
-  const [isEditing, setIsEditing] = useState(!isVerified);
+  const isClosed = detail.caseInfo?.state === "Closed";
+  const [isEditing, setIsEditing] = useState(false);
   const [heightCm, setHeightCm] = useState(detail.profile.heightCm?.toString() ?? "165");
   const [diet, setDiet] = useState(detail.profile.diet ?? "veg");
   const [smoke, setSmoke] = useState(detail.profile.smoke ?? "no");
@@ -143,7 +144,7 @@ export function Stage2BiodataClient({
         "cat_photos",
       ] as const;
 
-      const res = await apiRequest<{
+      await apiRequest<{
         stagedForReview: boolean;
         submittedToStage2Received: boolean;
       }>(`/api/account/profiles/${detail.profile.id}/biodata`, {
@@ -212,17 +213,8 @@ export function Stage2BiodataClient({
           expectedCaseVersion: detail.caseInfo?.version,
         },
       });
-      pushToast(
-        res.submittedToStage2Received
-          ? "Stage 2 biodata submitted for registration review."
-          : res.stagedForReview
-            ? "Changes saved to pending review queue."
-            : "Biodata saved.",
-        "success",
-      );
-      if (isVerified) {
-        setIsEditing(false);
-      }
+      pushToast("Biodata saved.", "success");
+      setIsEditing(false);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save biodata.");
@@ -311,27 +303,35 @@ export function Stage2BiodataClient({
     <div className="space-y-6">
       <header className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 sm:flex-row sm:items-end">
         <div>
-          <p className="lp-eyebrow">Profile &amp; Biodata</p>
+          <p className="lp-eyebrow">Biodata</p>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <h1 className="!text-3xl">{detail.profile.subjectName}</h1>
-            {detail.caseInfo?.state ? <StatusBadge label={detail.caseInfo.state} /> : null}
+            <StatusBadge
+              label={
+                isVerified
+                  ? "Verified & Active"
+                  : isClosed
+                    ? detail.caseInfo?.closedOutcome || "Closed"
+                    : "Pending Verification"
+              }
+            />
           </div>
           <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-            Reference:{" "}
+            Matrimony ID:{" "}
             <span className="font-mono font-semibold text-[var(--ink-primary)]">
               {detail.caseInfo?.refCode ?? "—"}
             </span>
           </p>
         </div>
 
-        {isVerified ? (
+        {!isClosed ? (
           <button
             type="button"
             onClick={() => setIsEditing((prev) => !prev)}
             className={`lp-btn lp-btn-sm ${isEditing ? "lp-btn-quiet" : "lp-btn-secondary"}`}
           >
             {isEditing ? (
-              "Back to Profile"
+              "Back to Biodata"
             ) : (
               <>
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
@@ -341,6 +341,23 @@ export function Stage2BiodataClient({
           </button>
         ) : null}
       </header>
+
+      {!isVerified && !isClosed ? (
+        <div className="flex items-start gap-3 rounded-xl border border-[var(--accent-gold)] bg-[var(--accent-gold-soft)]/50 p-4 text-sm text-[var(--ink-primary)]">
+          <Clock
+            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-gold-text)]"
+            aria-hidden="true"
+          />
+          <div>
+            <p className="font-semibold">Pending Verification &amp; Payment</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+              Your biodata has been submitted. Our Hyderabad verification desk will call you
+              shortly to confirm your details and share payment instructions. Once verified, your
+              profile will open immediately for matchmaking.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {detail.profile.identityLocked && isEditing ? (
         <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] px-4 py-3 text-xs text-[var(--ink-secondary)]">
@@ -362,7 +379,7 @@ export function Stage2BiodataClient({
         </div>
       ) : null}
 
-      {isVerified && !isEditing ? (
+      {!isEditing ? (
         <div className="space-y-5">
           {visiblePhotos.length > 0 ? (
             <section className="lp-card space-y-3 p-5">
@@ -1052,30 +1069,17 @@ export function Stage2BiodataClient({
           </section>
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--border-subtle)] pt-4">
-            {isVerified ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setIsEditing(false)}
-                className="lp-btn lp-btn-quiet lp-btn-sm"
-              >
-                Cancel
-              </button>
-            ) : null}
-            <button type="submit" disabled={busy} className="lp-btn lp-btn-secondary lp-btn-sm">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setIsEditing(false)}
+              className="lp-btn lp-btn-quiet lp-btn-sm"
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className="lp-btn lp-btn-primary lp-btn-sm">
               <BusyButtonContent busy={busy} idleLabel="Save" busyLabel="Saving..." />
             </button>
-
-            {detail.caseInfo?.state === "Stage2Open" ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={(e) => void saveBiodata(e, true)}
-                className="lp-btn lp-btn-primary lp-btn-sm"
-              >
-                <BusyButtonContent busy={busy} idleLabel="Submit Biodata for Review" />
-              </button>
-            ) : null}
           </div>
         </form>
       )}

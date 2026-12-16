@@ -9,6 +9,7 @@ import {
 import { ADMIN_EMAIL } from "@/config/admin";
 import { getEnv } from "@/config/env";
 import {
+  adminGetUserWorkspace,
   adminListAuditLogs,
   findAndRankMatches,
   getAdminDashboardMetrics,
@@ -364,6 +365,17 @@ internalSsrRouter.get("/api/internal/ssr/admin/overview", async (req, res) => {
     return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data: metrics });
   } catch (err) {
     return handleApiError(res, err, "Unable to load admin overview");
+  }
+});
+
+internalSsrRouter.get("/api/internal/ssr/admin/users/:accountId", async (req, res) => {
+  try {
+    const { principal, csrfSecret } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const data = await adminGetUserWorkspace(principal, req.params.accountId);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json({ ...staffShellPayload(principal, csrfSecret), data });
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load user workspace");
   }
 });
 

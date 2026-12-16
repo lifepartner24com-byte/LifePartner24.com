@@ -5,6 +5,7 @@ import { sharedCache } from "@/services/cache";
 import { decryptField, encryptField, generateId } from "@/services/crypto";
 import { signFileAccessUrl } from "@/services/uploadPipeline";
 import { writeAuditInTx } from "./audit";
+import { findAndRankMatches } from "./matching";
 import { enqueueNotificationInTx } from "./notifications";
 import { assertStaffPermission, resolveStaffScope } from "./permissions";
 import {
@@ -2144,37 +2145,33 @@ export async function adminReviewProfileDecision(
       return { state: "Stage2Open", version: nextVersion };
     }
 
-    const isStage2Done =
-      caseRow.state === "Stage2Received" || caseRow.state === "UnderReview";
-    const targetState = isStage2Done ? "Active" : "Stage2Open";
-    const transitionId = isStage2Done ? "T20" : "T16";
+    // Unified biodata flow: approving verifies and activates the user directly for matchmaking
+    const targetState = "Active";
+    const transitionId = "T20";
 
     await txCols.cases.updateOne(
       { id: caseRow.id },
       {
         $set: {
           state: targetState,
-          stage2OpenedAt: !isStage2Done ? now : caseRow.stage2OpenedAt,
-          activatedAt: isStage2Done ? now : caseRow.activatedAt,
-          membershipExpiresAt: isStage2Done
-            ? now + 180 * 24 * 60 * 60 * 1000
-            : caseRow.membershipExpiresAt,
+          stage2OpenedAt: caseRow.stage2OpenedAt ?? now,
+          activatedAt: now,
+          membershipExpiresAt: now + 180 * 24 * 60 * 60 * 1000,
           version: nextVersion,
           updatedAt: now,
         },
       },
     );
 
-    const profUpdate: Record<string, unknown> = {
-      isMatchable: isStage2Done ? 1 : 0,
-      updatedAt: now,
-    };
-    if (isStage2Done) {
-      profUpdate.activatedAt = now;
-    }
     await txCols.profiles.updateOne(
       { id: caseRow.profileId },
-      { $set: profUpdate },
+      { $set: { isMatchable: 1, activatedAt: now, updatedAt: now } },
+    );
+
+    // Approve any pending photos automatically when activating profile
+    await txCols.photos.updateMany(
+      { profileId: caseRow.profileId, deletedAt: null, moderationStatus: "pending" },
+      { $set: { moderationStatus: "approved", moderatedBy: principal.staffId, moderatedAt: now } },
     );
 
     const tId = generateId();
@@ -2196,14 +2193,14 @@ export async function adminReviewProfileDecision(
 
     await enqueueNotificationInTx(principal, txDb, {
       accountId: caseRow.accountId,
-      templateKey: isStage2Done ? "profile_active" : "stage2_open",
+      templateKey: "profile_active",
       channel: "in_app",
       vars: { ref: caseRow.refCode },
       now,
     });
 
     await writeAuditInTx(principal, txDb, {
-      action: isStage2Done ? "admin.profile_activated" : "admin.profile_approved_stage2",
+      action: "admin.profile_activated",
       entityType: "case",
       entityId: caseRow.id,
       caseId: caseRow.id,
@@ -2324,6 +2321,311 @@ export async function adminGetBiodataDetail(
       width: p.width,
       height: p.height,
       previewUrl: `${signFileAccessUrl(p.id, principal.sessionId, "thumb", 300, now).url}&actor=admin`,
+    })),
+  };
+}
+
+export async function adminGetUserWorkspace(
+  principal: StaffPrincipal,
+  accountId: string,
+  options: { now?: number; db?: Db } = {},
+) {
+  const db = options.db ?? (await getDbConnection()).db;
+  const cols = getCollections(db);
+  const now = options.now ?? Date.now();
+  assertStaffPermission(principal, "P01");
+
+  const acct = await cols.accounts.findOne({ id: accountId, deletedAt: null });
+  if (!acct) throw new NotFoundError("User account not found");
+
+  const [profile, lookupRows, activePlans] = await Promise.all([
+    cols.profiles
+      .find({ accountId: acct.id, deletedAt: null }, { sort: { updatedAt: -1 }, limit: 1 })
+      .next(),
+    cols.lookupItems.findAll({}),
+    cols.plans.findAll({ active: 1 }, { sort: { sortOrder: 1 } }),
+  ]);
+
+  const lookupMap = new Map(lookupRows.map((row) => [row.id, row.labelEn]));
+  const resolveLookup = (id: string | null | undefined) => (id ? lookupMap.get(id) ?? id : null);
+
+  const accountSummary = {
+    id: acct.id,
+    fullName: acct.fullName,
+    email: acct.emailEnc
+      ? decryptField("accounts", "email_enc", acct.id, asBuffer(acct.emailEnc))
+      : null,
+    phone: decryptAdminPhone(acct.id, acct.phoneEnc, acct.phoneLast4),
+    status: acct.status,
+    createdAt: acct.createdAt,
+    lastLoginAt: acct.lastLoginAt,
+  };
+
+  if (!profile) {
+    return {
+      account: accountSummary,
+      profile: null,
+      caseInfo: null,
+      biodata: null,
+      preferences: null,
+      photos: [],
+      documents: [],
+      ledgerEntries: [],
+      matches: {
+        mutualMatches: [],
+        suggestions: [],
+        candidates: [],
+      },
+      activePlans: activePlans.map((p) => ({
+        id: p.id,
+        name: p.name,
+        pricePaise: p.pricePaise,
+      })),
+    };
+  }
+
+  const caseId = profile.currentCaseId;
+  const [caseRow, bio, pref, photoRows, docRows, ledgerRows, sugRows, introRows] =
+    await Promise.all([
+      caseId ? cols.cases.findOne({ id: caseId }) : Promise.resolve(null),
+      cols.profileBiodata.findOne({ profileId: profile.id }),
+      cols.partnerPreferences.findOne({ profileId: profile.id }),
+      cols.photos.findAll({ profileId: profile.id, deletedAt: null }),
+      cols.documents.findAll({ profileId: profile.id, deletedAt: null }),
+      caseId
+        ? cols.paymentLedgerEntries.findAll({ caseId }, { sort: { recordedAt: -1 } })
+        : Promise.resolve([]),
+      caseId
+        ? cols.suggestions.findAll({ caseId }, { sort: { createdAt: -1 }, limit: 50 })
+        : Promise.resolve([]),
+      caseId
+        ? cols.introductions.findAll(
+            { $or: [{ aCaseId: caseId }, { bCaseId: caseId }] },
+            { sort: { createdAt: -1 }, limit: 50 },
+          )
+        : Promise.resolve([]),
+    ]);
+
+  // Fetch ranked candidates if active / matchable
+  let candidates: Awaited<ReturnType<typeof findAndRankMatches>> = [];
+  if (caseRow && profile.isMatchable && caseRow.state !== "Closed") {
+    try {
+      candidates = await findAndRankMatches(principal, caseRow.id, { now, limit: 12, db });
+    } catch {
+      candidates = [];
+    }
+  }
+
+  // Resolve names & refs for suggestions, introductions, and ranked candidates
+  const relatedCaseIds = new Set<string>();
+  const suggestedCaseIds = new Set<string>();
+  for (const s of sugRows) {
+    relatedCaseIds.add(s.candidateCaseId);
+    suggestedCaseIds.add(s.candidateCaseId);
+  }
+  for (const intro of introRows) {
+    relatedCaseIds.add(intro.aCaseId === caseId ? intro.bCaseId : intro.aCaseId);
+  }
+  for (const c of candidates) {
+    relatedCaseIds.add(c.candidateCaseId);
+  }
+  const relIdsArr = Array.from(relatedCaseIds);
+  const relCases =
+    relIdsArr.length > 0 ? await cols.cases.findAll({ id: { $in: relIdsArr } }) : [];
+  const relProfileIds = relCases.map((c) => c.profileId);
+  const relProfiles =
+    relProfileIds.length > 0
+      ? await cols.profiles.findAll({ id: { $in: relProfileIds } })
+      : [];
+  const relCaseMap = new Map(relCases.map((c) => [c.id, c]));
+  const relProfileMap = new Map(relProfiles.map((p) => [p.id, p]));
+
+  const decryptOpt = (col: string, buf: Buffer | null | undefined) =>
+    buf ? decryptField("profile_biodata", col, profile.id, asBuffer(buf)) : null;
+
+  const prefReligionIds = pref?.religionIds ? (JSON.parse(pref.religionIds) as string[]) : [];
+  const prefCasteIds = pref?.casteIds ? (JSON.parse(pref.casteIds) as string[]) : [];
+  const prefDenomIds = pref?.denominationIds ? (JSON.parse(pref.denominationIds) as string[]) : [];
+
+  const nonVoidedPaid = ledgerRows
+    .filter((l) => l.status !== "voided")
+    .reduce((sum, l) => sum + l.amountPaise, 0);
+  const feeTotalPaise =
+    (caseRow as { feeTotalPaise?: number } | null)?.feeTotalPaise ??
+    activePlans[0]?.pricePaise ??
+    500000;
+  const amountPaidPaise = Math.max(
+    (caseRow as { amountPaidPaise?: number } | null)?.amountPaidPaise ?? 0,
+    nonVoidedPaid,
+  );
+  const amountPendingPaise = Math.max(0, feeTotalPaise - amountPaidPaise);
+  const paymentStatus: "Paid" | "Pending" =
+    amountPaidPaise > 0 && amountPendingPaise === 0 ? "Paid" : "Pending";
+
+  await writeAuditInTx(principal, db, {
+    action: "admin.user_workspace_viewed",
+    entityType: "account",
+    entityId: acct.id,
+    caseId: caseRow?.id ?? null,
+    outcome: "success",
+  });
+
+  return {
+    account: accountSummary,
+    profile: {
+      id: profile.id,
+      subjectName: profile.subjectName,
+      gender: profile.gender,
+      relationship: profile.relationship,
+      dobIso: decryptField("profiles", "dob_enc", profile.id, asBuffer(profile.dobEnc)),
+      maritalStatus: profile.maritalStatus,
+      religion: resolveLookup(profile.religionId),
+      community:
+        resolveLookup(profile.casteId) ?? resolveLookup(profile.denominationId) ?? null,
+      communityOther: profile.communityOther,
+      location:
+        [resolveLookup(profile.cityId), resolveLookup(profile.stateId)].filter(Boolean).join(", ") ||
+        null,
+      heightCm: profile.heightCm,
+      motherTongue: resolveLookup(profile.motherTongueId),
+      diet: profile.diet,
+      smoking: profile.smoking,
+      drinking: profile.drinking,
+      educationSummary: profile.educationSummary,
+      occupationSummary: profile.occupationSummary,
+      preferredCallWindow: profile.preferredCallWindow,
+      callLanguage: profile.callLanguage,
+      isMatchable: Boolean(profile.isMatchable),
+      pausedAt: profile.pausedAt,
+      createdAt: profile.createdAt,
+    },
+    caseInfo: caseRow
+      ? {
+          id: caseRow.id,
+          refCode: caseRow.refCode,
+          state: caseRow.state,
+          version: caseRow.version,
+          closedOutcome: caseRow.closedOutcome,
+          feeTotalPaise,
+          amountPaidPaise,
+          amountPendingPaise,
+          paymentStatus,
+          createdAt: caseRow.createdAt,
+          activatedAt: caseRow.activatedAt,
+          membershipExpiresAt: caseRow.membershipExpiresAt,
+        }
+      : null,
+    biodata: bio
+      ? {
+          fullName: bio.fullName,
+          employer: bio.employer,
+          annualIncome: decryptOpt("annual_income_enc", bio.annualIncomeEnc),
+          hobbies: bio.hobbies,
+          gotra: decryptOpt("gotra_enc", bio.gotraEnc),
+          nakshatra: decryptOpt("nakshatra_enc", bio.nakshatraEnc),
+          rashi: decryptOpt("rashi_enc", bio.rashiEnc),
+          churchDiocese: bio.churchDiocese,
+          family: decryptOpt("family_enc", bio.familyEnc)
+            ? (JSON.parse(decryptOpt("family_enc", bio.familyEnc)!) as Record<string, string>)
+            : null,
+        }
+      : null,
+    preferences: pref
+      ? {
+          ageMin: pref.ageMin,
+          ageMax: pref.ageMax,
+          maritalStatuses: JSON.parse(pref.maritalStatuses) as string[],
+          preferredReligion: prefReligionIds[0] ? resolveLookup(prefReligionIds[0]) : null,
+          preferredCommunity:
+            (prefCasteIds[0] ? resolveLookup(prefCasteIds[0]) : null) ??
+            (prefDenomIds[0] ? resolveLookup(prefDenomIds[0]) : null),
+          otherExpectations: pref.otherExpectations,
+        }
+      : null,
+    photos: photoRows.map((p) => ({
+      id: p.id,
+      moderationStatus: p.moderationStatus,
+      isPrimary: Boolean(p.isPrimary),
+      width: p.width,
+      height: p.height,
+      rejectionReason: p.rejectionReason,
+      previewUrl: `${signFileAccessUrl(p.id, principal.sessionId, "thumb", 300, now).url}&actor=admin`,
+    })),
+    documents: docRows.map((d) => ({
+      id: d.id,
+      kind: d.kind,
+      pageCount: d.pageCount,
+      moderationStatus: d.moderationStatus,
+      page1Url: `${signFileAccessUrl(d.id, principal.sessionId, "page_1", 300, now).url}&actor=admin`,
+    })),
+    ledgerEntries: ledgerRows.map((l) => ({
+      id: l.id,
+      receiptNo: l.receiptNo,
+      amountPaise: l.amountPaise,
+      mode: l.mode,
+      transactionRef: l.transactionRef,
+      receivedOn: l.receivedOn,
+      status: l.status,
+      notes: l.notes,
+      voidReason: l.voidReason,
+      recordedAt: l.recordedAt,
+    })),
+    matches: {
+      mutualMatches: introRows.map((intro) => {
+        const otherCaseId = intro.aCaseId === caseId ? intro.bCaseId : intro.aCaseId;
+        const oc = relCaseMap.get(otherCaseId);
+        const op = oc ? relProfileMap.get(oc.profileId) : null;
+        return {
+          introductionId: intro.id,
+          otherCaseId,
+          otherAccountId: oc?.accountId ?? null,
+          otherRefCode: oc?.refCode ?? "—",
+          otherName: op?.subjectName ?? "Member",
+          status: intro.state,
+          createdAt: intro.createdAt,
+        };
+      }),
+      suggestions: sugRows.map((s) => {
+        const oc = relCaseMap.get(s.candidateCaseId);
+        const op = oc ? relProfileMap.get(oc.profileId) : null;
+        return {
+          suggestionId: s.id,
+          candidateCaseId: s.candidateCaseId,
+          candidateAccountId: oc?.accountId ?? null,
+          candidateRefCode: oc?.refCode ?? "—",
+          candidateName: op?.subjectName ?? "Member",
+          status: s.status,
+          score: s.score,
+          updatedAt: s.respondedAt ?? s.createdAt,
+        };
+      }),
+      candidates: candidates.map((c) => {
+        const oc = relCaseMap.get(c.candidateCaseId);
+        const op = oc ? relProfileMap.get(oc.profileId) : null;
+        const istYear = new Date(now + 5.5 * 60 * 60 * 1000).getUTCFullYear();
+        const istMonth = new Date(now + 5.5 * 60 * 60 * 1000).getUTCMonth() + 1;
+        const ageYears = op?.birthYm
+          ? Math.floor((istYear * 100 + istMonth - op.birthYm) / 100)
+          : null;
+        return {
+          candidateCaseId: c.candidateCaseId,
+          candidateProfileId: c.candidateProfileId,
+          candidateAccountId: oc?.accountId ?? null,
+          refCode: oc?.refCode ?? "—",
+          subjectName: op?.subjectName ?? "Member",
+          ageYears,
+          heightCm: op?.heightCm ?? null,
+          educationSummary: op?.educationSummary ?? null,
+          occupationSummary: op?.occupationSummary ?? null,
+          score: Math.round(c.mutualScore),
+          alreadySuggested: suggestedCaseIds.has(c.candidateCaseId),
+        };
+      }),
+    },
+    activePlans: activePlans.map((p) => ({
+      id: p.id,
+      name: p.name,
+      pricePaise: p.pricePaise,
     })),
   };
 }

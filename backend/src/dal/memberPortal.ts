@@ -48,6 +48,13 @@ const POST_CONSENT_IDENTITY_LOCK_STATES = new Set([
 ]);
 
 const STAGE2_EDITABLE_STATES = new Set([
+  "Submitted",
+  "DeskCallPending",
+  "Called",
+  "ConsentVerified",
+  "PaymentPending",
+  "PaymentConfirmed",
+  "Approved",
   "Stage2Open",
   "Stage2Received",
   "UnderReview",
@@ -123,20 +130,29 @@ export async function getMemberPortalFlags(
 ): Promise<{ unreadNotificationsCount: number; hasStage1Profile: boolean }> {
   const db = options.db ?? (await getDbConnection()).db;
   const cols = getCollections(db);
-  const [unreadNotificationsCount, profileCount] = await Promise.all([
+  const [unreadNotificationsCount, verifiedCaseCount] = await Promise.all([
     cols.notifications.countDocuments({
       accountId: principal.accountId,
       channel: "in_app",
       readAt: null,
     }),
-    cols.profiles.countDocuments({
+    cols.cases.countDocuments({
       accountId: principal.accountId,
-      deletedAt: null,
+      state: {
+        $in: [
+          "Active",
+          "MatchSuggested",
+          "MemberInterested",
+          "CounterpartyFlagged",
+          "BothConsented",
+          "MeetingScheduled",
+        ],
+      },
     }),
   ]);
   return {
     unreadNotificationsCount,
-    hasStage1Profile: profileCount > 0,
+    hasStage1Profile: verifiedCaseCount > 0,
   };
 }
 

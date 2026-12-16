@@ -23,11 +23,11 @@ export function AdminOverviewClient({ metrics }: { metrics: AdminDashboardMetric
       highlight: metrics.pendingProfileApprovals > 0,
     },
     {
-      label: "Photo Moderation",
+      label: "Pending Photos",
       value: metrics.pendingPhotoModeration,
-      sub: "Pending photos to review",
+      sub: "Review inside each user profile",
       icon: FileCheck2,
-      href: "/admin/review",
+      href: "/admin/users?approval=pending",
       highlight: metrics.pendingPhotoModeration > 0,
     },
     {
@@ -68,7 +68,7 @@ export function AdminOverviewClient({ metrics }: { metrics: AdminDashboardMetric
       value: metrics.totalProfiles,
       sub: "Active, pending & archived",
       icon: CheckCircle2,
-      href: "/admin/queue",
+      href: "/admin/users",
     },
   ];
 
@@ -84,8 +84,8 @@ export function AdminOverviewClient({ metrics }: { metrics: AdminDashboardMetric
             <span className="truncate">Review Pending</span>
             <ArrowRight className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
           </Link>
-          <Link href="/admin/queue" className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[38px] justify-center !px-3">
-            Member Pipeline
+          <Link href="/admin/ledger" className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[38px] justify-center !px-3">
+            Payment Ledger
           </Link>
         </div>
       </header>

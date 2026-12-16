@@ -15,6 +15,7 @@ import {
 import { getEnv } from "@/config/env";
 import {
   adminGetBiodataDetail,
+  adminGetUserWorkspace,
   adminHandlePrivacyRequest,
   adminListAuditLogs,
   adminReviewProfileDecision,
@@ -777,6 +778,17 @@ adminRouter.get("/api/admin/users", async (req, res) => {
     return res.status(200).json(data);
   } catch (err) {
     return handleApiError(res, err, "Unable to load users and profiles");
+  }
+});
+
+adminRouter.get("/api/admin/users/:accountId", async (req, res) => {
+  try {
+    const { principal } = await requireStaffPrincipal(req, { checkCsrf: false });
+    const data = await adminGetUserWorkspace(principal, req.params.accountId);
+    applyHeaders(res, NO_STORE_HEADERS);
+    return res.status(200).json(data);
+  } catch (err) {
+    return handleApiError(res, err, "Unable to load user workspace");
   }
 });
 

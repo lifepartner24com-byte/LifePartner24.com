@@ -19,31 +19,38 @@ import { ConfirmModal } from "./ConfirmModal";
 import { EmptyStateCard, StatusBadge } from "./UiPrimitives";
 
 const TIMELINE_MILESTONES = [
-  { key: "Submitted", label: "Submitted" },
-  { key: "DeskCallPending", label: "Verification" },
-  { key: "ConsentVerified", label: "Consent" },
-  { key: "PaymentConfirmed", label: "Confirmed" },
-  { key: "Stage2Open", label: "Biodata" },
-  { key: "Active", label: "Active" },
-  { key: "BothConsented", label: "Introduction" },
+  { key: "Submitted", label: "Biodata Submitted" },
+  { key: "Verification", label: "Verification & Payment" },
+  { key: "Active", label: "Verified & Active" },
+  { key: "Matched", label: "Matched" },
 ] as const;
 
 function resolveMilestoneIndex(state: string | null): number {
-  if (!state) return 0;
-  if (state === "Called") return 1;
-  if (state === "PaymentPending") return 2;
-  if (state === "Approved") return 3;
-  if (state === "Stage2Received" || state === "UnderReview") return 4;
+  if (!state || state === "Submitted") return 0;
   if (
-    state === "MatchSuggested" ||
-    state === "MemberInterested" ||
-    state === "CounterpartyFlagged"
+    [
+      "DeskCallPending",
+      "Called",
+      "ConsentVerified",
+      "PaymentPending",
+      "PaymentConfirmed",
+      "Approved",
+      "Stage2Open",
+      "Stage2Received",
+      "UnderReview",
+    ].includes(state)
   ) {
-    return 5;
+    return 1;
   }
-  if (state === "MeetingScheduled" || state === "Closed") return 6;
-  const idx = TIMELINE_MILESTONES.findIndex((m) => m.key === state);
-  return idx >= 0 ? idx : 0;
+  if (
+    ["Active", "MatchSuggested", "MemberInterested", "CounterpartyFlagged"].includes(state)
+  ) {
+    return 2;
+  }
+  if (state === "BothConsented" || state === "MeetingScheduled" || state === "Closed") {
+    return 3;
+  }
+  return 0;
 }
 
 export function MemberDashboardClient({
@@ -162,7 +169,7 @@ export function MemberDashboardClient({
               <span className="truncate">Settings</span>
             </Link>
             <Link href="/account/profiles/new" className="lp-btn lp-btn-primary lp-btn-sm !min-h-[38px] justify-center !px-3 sm:!min-h-[40px] sm:!px-4">
-              <span className="truncate">{dashboard.profiles.length > 0 ? "My Profile" : "Create Profile"}</span>
+              <span className="truncate">{dashboard.profiles.length > 0 ? "My Biodata" : "Fill Biodata"}</span>
               <ArrowRight className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
             </Link>
           </div>
@@ -180,20 +187,18 @@ export function MemberDashboardClient({
         <div className="space-y-5">
           {dashboard.profiles.map((p) => {
             const currentIdx = resolveMilestoneIndex(p.caseState);
-            const canEditStage2 =
-              p.caseState &&
-              [
-                "Stage2Open",
-                "Stage2Received",
-                "UnderReview",
-                "Active",
-                "MatchSuggested",
-                "MemberInterested",
-                "CounterpartyFlagged",
-                "BothConsented",
-                "MeetingScheduled",
-              ].includes(p.caseState);
             const isClosed = p.caseState === "Closed" || !p.caseState;
+            const isVerified = Boolean(
+              p.caseState &&
+                [
+                  "Active",
+                  "MatchSuggested",
+                  "MemberInterested",
+                  "CounterpartyFlagged",
+                  "BothConsented",
+                  "MeetingScheduled",
+                ].includes(p.caseState),
+            );
 
             return (
               <section key={p.profileId} className="lp-card p-4 sm:p-7">
@@ -201,23 +206,31 @@ export function MemberDashboardClient({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="!text-xl sm:!text-2xl">{p.subjectName}</h2>
-                      {p.caseState ? <StatusBadge label={p.caseState} /> : null}
+                      <StatusBadge
+                        label={
+                          isVerified
+                            ? "Verified & Active"
+                            : isClosed
+                              ? p.closedOutcome || "Closed"
+                              : "Pending Verification"
+                        }
+                      />
                       {p.pausedAt ? <StatusBadge label="Paused" /> : null}
                     </div>
                     <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-                      Reference: <span className="font-mono font-semibold">{p.refCode ?? "—"}</span> ·{" "}
+                      Matrimony ID: <span className="font-mono font-semibold">{p.refCode ?? "—"}</span> ·{" "}
                       For: <span className="capitalize">{p.relationship}</span> · Updated{" "}
                       {formatIstDateTime(p.updatedAt)}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    {canEditStage2 ? (
+                    {!isClosed ? (
                       <Link
-                        href={`/account/profiles/${p.profileId}/biodata`}
+                        href="/account/profiles/new"
                         className="lp-btn lp-btn-primary lp-btn-sm"
                       >
-                        <span>Edit Profile &amp; Biodata</span>
+                        <span>View &amp; Edit Biodata</span>
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </Link>
                     ) : null}
@@ -261,7 +274,7 @@ export function MemberDashboardClient({
                 {/* Connected Milestone Stepper */}
                 <ol
                   aria-label="Profile progress milestones"
-                  className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7 lg:gap-2"
+                  className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:gap-2"
                 >
                   {TIMELINE_MILESTONES.map((step, idx) => {
                     const completed = idx < currentIdx;

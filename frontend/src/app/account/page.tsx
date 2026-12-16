@@ -6,6 +6,15 @@ import type { MemberDashboardSummary } from "@/lib/contracts";
 
 export const dynamic = "force-dynamic";
 
+const VERIFIED_STATES = new Set([
+  "Active",
+  "MatchSuggested",
+  "MemberInterested",
+  "CounterpartyFlagged",
+  "BothConsented",
+  "MeetingScheduled",
+]);
+
 export default async function MemberDashboardPage() {
   let payload: {
     csrfToken: string;
@@ -21,7 +30,10 @@ export default async function MemberDashboardPage() {
     throw err;
   }
 
-  if (payload.dashboard.profiles.length === 0) {
+  const isVerified = payload.dashboard.profiles.some((p) =>
+    VERIFIED_STATES.has(p.caseState ?? ""),
+  );
+  if (!isVerified) {
     redirect("/account/profiles/new");
   }
 

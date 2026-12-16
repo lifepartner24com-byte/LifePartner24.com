@@ -61,7 +61,7 @@ export function MemberShell({
         group: "Matrimony",
         items: [
           { href: "/account", label: "Overview", icon: LayoutDashboard },
-          { href: "/account/profiles/new", label: "Profile", icon: UserRound },
+          { href: "/account/profiles/new", label: "Biodata", icon: UserRound },
           { href: "/account/suggestions", label: "Find Matches", icon: HeartHandshake },
           {
             href: "/account/notifications",
@@ -212,7 +212,7 @@ export function MemberShell({
           </div>
         ) : (
           <div className="relative z-10 border-t border-white/10 p-4 text-[11px] leading-relaxed text-white/75">
-            Complete your Stage 1 profile details to unlock the rest of your portal.
+            Submit your Biodata &amp; await Admin verification to unlock the rest of the website.
           </div>
         )}
       </aside>

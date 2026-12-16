@@ -31,7 +31,17 @@ export default async function MemberPrivacyPage() {
     throw err;
   }
 
-  if (payload.dashboard.profiles.length === 0) {
+  const isVerified = payload.dashboard.profiles.some((p) =>
+    [
+      "Active",
+      "MatchSuggested",
+      "MemberInterested",
+      "CounterpartyFlagged",
+      "BothConsented",
+      "MeetingScheduled",
+    ].includes(p.caseState ?? ""),
+  );
+  if (!isVerified) {
     redirect("/account/profiles/new");
   }
 
