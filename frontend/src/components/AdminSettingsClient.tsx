@@ -23,7 +23,7 @@ export function AdminSettingsClient({
   // Plan editor
   const [planKey, setPlanKey] = useState("");
   const [planName, setPlanName] = useState("");
-  const [planRupees, setPlanRupees] = useState("5000");
+  const [planRupees, setPlanRupees] = useState("1000");
   const [planDays, setPlanDays] = useState("180");
   const [planInclusions, setPlanInclusions] = useState(
     "Verification call,Curated suggestions,Private introductions",

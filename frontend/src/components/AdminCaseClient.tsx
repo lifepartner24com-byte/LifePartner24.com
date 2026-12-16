@@ -150,7 +150,7 @@ export function AdminCaseClient({
         body: {
           action: "update_payment",
           caseId: ws.caseInfo.id,
-          feeTotalPaise: 500000,
+          feeTotalPaise: 100000,
           amountPaidPaise: 0,
           processAction: "accept",
         },

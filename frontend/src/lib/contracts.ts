@@ -250,6 +250,29 @@ export interface AdminDashboardMetrics {
   openContactMessages: number;
   pendingPhotoModeration: number;
   pendingPrivacyRequests: number;
+  bridesCount: number;
+  groomsCount: number;
+  totalRevenuePaise: number;
+  paidReceiptsCount: number;
+  mutualMatchesCount: number;
+  upcomingMeetingsCount: number;
+  pendingVerificationList: Array<{
+    accountId: string;
+    subjectName: string;
+    refCode: string;
+    gender: string;
+    phone: string;
+    createdAt: number;
+  }>;
+  recentPayments: Array<{
+    id: string;
+    receiptNo: string;
+    amountPaise: number;
+    mode: string;
+    receivedOn: string;
+    subjectName: string;
+    accountId: string | null;
+  }>;
 }
 
 export interface AdminUserProfileItem {

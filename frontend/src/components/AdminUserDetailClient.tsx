@@ -190,7 +190,7 @@ export function AdminUserDetailClient({
   const [payAmountRupees, setPayAmountRupees] = useState(
     data.caseInfo?.amountPendingPaise
       ? String(Math.round(data.caseInfo.amountPendingPaise / 100))
-      : "5000",
+      : "1000",
   );
   const [payMode, setPayMode] = useState<"upi" | "bank_transfer" | "cash">("upi");
   const [payRef, setPayRef] = useState("");
@@ -201,7 +201,7 @@ export function AdminUserDetailClient({
 
   // Fee update
   const [feeRupees, setFeeRupees] = useState(
-    data.caseInfo ? String(Math.round(data.caseInfo.feeTotalPaise / 100)) : "5000",
+    data.caseInfo ? String(Math.round(data.caseInfo.feeTotalPaise / 100)) : "1000",
   );
 
   // Void entry

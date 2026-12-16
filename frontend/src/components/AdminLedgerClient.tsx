@@ -20,7 +20,7 @@ export function AdminLedgerClient({
   const { pushToast } = useAppShell();
   const [data, setData] = useState(initialData);
   const [caseId, setCaseId] = useState(initialData.selectableCases[0]?.id ?? "");
-  const [amountRupees, setAmountRupees] = useState("5000");
+  const [amountRupees, setAmountRupees] = useState("1000");
   const [mode, setMode] = useState<"upi" | "cash" | "bank_transfer">("upi");
   const [transactionRef, setTransactionRef] = useState("");
   const [receivedOn, setReceivedOn] = useState(initialData.todayIstDate);

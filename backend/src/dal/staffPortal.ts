@@ -1397,6 +1397,29 @@ export interface AdminDashboardMetrics {
   openContactMessages: number;
   pendingPhotoModeration: number;
   pendingPrivacyRequests: number;
+  bridesCount: number;
+  groomsCount: number;
+  totalRevenuePaise: number;
+  paidReceiptsCount: number;
+  mutualMatchesCount: number;
+  upcomingMeetingsCount: number;
+  pendingVerificationList: Array<{
+    accountId: string;
+    subjectName: string;
+    refCode: string;
+    gender: string;
+    phone: string;
+    createdAt: number;
+  }>;
+  recentPayments: Array<{
+    id: string;
+    receiptNo: string;
+    amountPaise: number;
+    mode: string;
+    receivedOn: string;
+    subjectName: string;
+    accountId: string | null;
+  }>;
 }
 
 export async function getAdminDashboardMetrics(
@@ -1409,6 +1432,26 @@ export async function getAdminDashboardMetrics(
   assertStaffPermission(principal, "P03");
 
   const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
+  const pendingStates = [
+    "Submitted",
+    "DeskCallPending",
+    "Called",
+    "ConsentVerified",
+    "PaymentPending",
+    "PaymentConfirmed",
+    "Approved",
+    "Stage2Open",
+    "Stage2Received",
+    "UnderReview",
+  ];
+  const verifiedStates = [
+    "Active",
+    "MatchSuggested",
+    "MemberInterested",
+    "CounterpartyFlagged",
+    "BothConsented",
+    "MeetingScheduled",
+  ];
 
   const [
     totalUsers,
@@ -1422,45 +1465,102 @@ export async function getAdminDashboardMetrics(
     openContactMessages,
     pendingPhotoModeration,
     pendingPrivacyRequests,
+    bridesCount,
+    groomsCount,
+    mutualMatchesCount,
+    upcomingMeetingsCount,
+    verifiedLedgerRows,
+    pendingCases,
   ] = await Promise.all([
     cols.accounts.countDocuments({ deletedAt: null }),
     cols.accounts.countDocuments({ deletedAt: null, status: "active" }),
     cols.accounts.countDocuments({ deletedAt: null, createdAt: { $gte: sevenDaysAgo } }),
     cols.profiles.countDocuments({ deletedAt: null }),
-    cols.cases.countDocuments({
-      state: {
-        $in: [
-          "Submitted",
-          "DeskCallPending",
-          "Called",
-          "ConsentVerified",
-          "PaymentPending",
-          "PaymentConfirmed",
-          "Stage2Received",
-          "UnderReview",
-        ],
-      },
-    }),
-    cols.cases.countDocuments({
-      state: {
-        $in: [
-          "Approved",
-          "Stage2Open",
-          "Active",
-          "MatchSuggested",
-          "MemberInterested",
-          "CounterpartyFlagged",
-          "BothConsented",
-          "MeetingScheduled",
-        ],
-      },
-    }),
+    cols.cases.countDocuments({ state: { $in: pendingStates } }),
+    cols.cases.countDocuments({ state: { $in: verifiedStates } }),
     cols.cases.countDocuments({ state: "Closed", closedOutcome: "Rejected" }),
     cols.eventEnquiries.countDocuments({ status: "new" }),
     cols.contactMessages.countDocuments({ status: "new" }),
     cols.photos.countDocuments({ moderationStatus: "pending", deletedAt: null }),
     cols.privacyRequests.countDocuments({ status: { $in: ["requested", "in_progress"] } }),
+    cols.profiles.countDocuments({ deletedAt: null, gender: "female" }),
+    cols.profiles.countDocuments({ deletedAt: null, gender: "male" }),
+    cols.introductions.countDocuments({}),
+    cols.meetings.countDocuments({ status: "scheduled" }),
+    cols.paymentLedgerEntries.findAll(
+      { status: { $ne: "voided" } },
+      { sort: { recordedAt: -1 } },
+    ),
+    cols.cases.findAll(
+      { state: { $in: pendingStates } },
+      { sort: { createdAt: -1 }, limit: 6 },
+    ),
   ]);
+
+  const totalRevenuePaise = verifiedLedgerRows.reduce((sum, r) => sum + r.amountPaise, 0);
+  const paidReceiptsCount = verifiedLedgerRows.length;
+  const recentLedgerSlice = verifiedLedgerRows.slice(0, 5);
+
+  const relatedCaseIds = new Set<string>();
+  const relatedProfileIds = new Set<string>();
+  const relatedAccountIds = new Set<string>();
+  for (const c of pendingCases) {
+    relatedProfileIds.add(c.profileId);
+    relatedAccountIds.add(c.accountId);
+  }
+  for (const l of recentLedgerSlice) {
+    relatedCaseIds.add(l.caseId);
+  }
+
+  const extraCases =
+    relatedCaseIds.size > 0
+      ? await cols.cases.findAll({ id: { $in: Array.from(relatedCaseIds) } })
+      : [];
+  for (const c of extraCases) {
+    relatedProfileIds.add(c.profileId);
+    relatedAccountIds.add(c.accountId);
+  }
+
+  const [relProfiles, relAccounts] = await Promise.all([
+    relatedProfileIds.size > 0
+      ? cols.profiles.findAll({ id: { $in: Array.from(relatedProfileIds) } })
+      : Promise.resolve([]),
+    relatedAccountIds.size > 0
+      ? cols.accounts.findAll({ id: { $in: Array.from(relatedAccountIds) } })
+      : Promise.resolve([]),
+  ]);
+
+  const caseMap = new Map(extraCases.map((c) => [c.id, c]));
+  const profileMap = new Map(relProfiles.map((p) => [p.id, p]));
+  const accountMap = new Map(relAccounts.map((a) => [a.id, a]));
+
+  const pendingVerificationList = pendingCases.map((c) => {
+    const prof = profileMap.get(c.profileId);
+    const acct = accountMap.get(c.accountId);
+    return {
+      accountId: c.accountId,
+      subjectName: prof?.subjectName ?? acct?.fullName ?? "Member",
+      refCode: c.refCode,
+      gender: prof?.gender ?? "unknown",
+      phone: acct ? decryptAdminPhone(acct.id, acct.phoneEnc, acct.phoneLast4) : "Not set",
+      createdAt: c.createdAt,
+    };
+  });
+
+  const recentPayments = recentLedgerSlice.map((l) => {
+    const c = caseMap.get(l.caseId);
+    const prof = c ? profileMap.get(c.profileId) : null;
+    const acct = c ? accountMap.get(c.accountId) : null;
+    return {
+      id: l.id,
+      receiptNo: l.receiptNo ?? "—",
+      amountPaise: l.amountPaise,
+      mode: l.mode,
+      receivedOn: l.receivedOn,
+      subjectName: prof?.subjectName ?? acct?.fullName ?? "Member",
+      accountId: c?.accountId ?? null,
+    };
+  });
 
   return {
     totalUsers,
@@ -1474,6 +1574,14 @@ export async function getAdminDashboardMetrics(
     openContactMessages,
     pendingPhotoModeration,
     pendingPrivacyRequests,
+    bridesCount,
+    groomsCount,
+    totalRevenuePaise,
+    paidReceiptsCount,
+    mutualMatchesCount,
+    upcomingMeetingsCount,
+    pendingVerificationList,
+    recentPayments,
   };
 }
 
@@ -1645,7 +1753,7 @@ export async function listAdminUsersAndProfiles(
         const c = p.currentCaseId ? caseById.get(p.currentCaseId) ?? null : null;
         const pStats = photoStatsByProfile.get(p.id);
         const cExt = c as (typeof c & { feeTotalPaise?: number; amountPaidPaise?: number }) | null;
-        const feeTotalPaise = cExt?.feeTotalPaise ?? 500000;
+        const feeTotalPaise = cExt?.feeTotalPaise ?? 100000;
         const ledgerPaid = c ? (paidByCase.get(c.id) ?? 0) : 0;
         const amountPaidPaise = Math.max(ledgerPaid, cExt?.amountPaidPaise ?? 0);
         const amountPendingPaise = Math.max(0, feeTotalPaise - amountPaidPaise);
@@ -2451,9 +2559,7 @@ export async function adminGetUserWorkspace(
     .filter((l) => l.status !== "voided")
     .reduce((sum, l) => sum + l.amountPaise, 0);
   const feeTotalPaise =
-    (caseRow as { feeTotalPaise?: number } | null)?.feeTotalPaise ??
-    activePlans[0]?.pricePaise ??
-    500000;
+    (caseRow as { feeTotalPaise?: number } | null)?.feeTotalPaise ?? 100000;
   const amountPaidPaise = Math.max(
     (caseRow as { amountPaidPaise?: number } | null)?.amountPaidPaise ?? 0,
     nonVoidedPaid,
