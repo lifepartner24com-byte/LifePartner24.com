@@ -23,14 +23,13 @@ export default async function MemberSuggestionsPage({
     activeCaseId: string | null;
     suggestions: SuggestionCardItem[];
     findMatches: FindMatchesPayload;
+    lookups: Record<string, PublicLookupItem[]>;
   };
   let payload: SuggestionsPayload;
-  let lookupsRes: { lookups: Record<string, PublicLookupItem[]> };
   try {
-    [payload, lookupsRes] = await Promise.all([
-      fetchBackendSsr<SuggestionsPayload>(`/api/internal/ssr/account/suggestions${qs}`),
-      fetchBackendSsr<{ lookups: Record<string, PublicLookupItem[]> }>("/api/lookups"),
-    ]);
+    payload = await fetchBackendSsr<SuggestionsPayload>(
+      `/api/internal/ssr/account/suggestions${qs}`,
+    );
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       redirect("/login?next=/account/suggestions");
@@ -71,7 +70,7 @@ export default async function MemberSuggestionsPage({
         selectedCaseId={payload.activeCaseId}
         initialItems={payload.suggestions}
         findMatches={payload.findMatches}
-        lookups={lookupsRes.lookups}
+        lookups={payload.lookups}
       />
     </MemberShell>
   );

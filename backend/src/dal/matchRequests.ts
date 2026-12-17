@@ -5,6 +5,7 @@ import { decryptField, generateId } from "@/services/crypto";
 import { writeAuditInTx } from "./audit";
 import { enqueueNotificationInTx } from "./notifications";
 import { assertStaffPermission } from "./permissions";
+import { getPublicLookups } from "./publicSite";
 import {
   ConflictError,
   ForbiddenError,
@@ -95,30 +96,33 @@ async function hydrateMatchCards(
   }>,
   viewerSessionId: string,
   now: number,
+  preloadedLookupMap?: Map<string, string>,
 ): Promise<Map<string, PublicMatchProfileCard>> {
+  if (profileRows.length === 0) return new Map();
+
   const cols = getCollections(db);
   const pIds = profileRows.map((p) => p.id);
   const cIds = profileRows.map((p) => p.currentCaseId).filter((x): x is string => Boolean(x));
 
   const [biodataDocs, photoDocs, caseDocs, lookupDocs] = await Promise.all([
-    pIds.length > 0 ? cols.profileBiodata.findAll({ profileId: { $in: pIds } }) : Promise.resolve([]),
-    pIds.length > 0
-      ? cols.photos.findAll(
-          { profileId: { $in: pIds }, moderationStatus: { $ne: "rejected" }, deletedAt: null },
-          { sort: { isPrimary: -1, sortOrder: 1 } },
-        )
-      : Promise.resolve([]),
+    cols.profileBiodata.findAll({ profileId: { $in: pIds } }),
+    cols.photos.findAll(
+      { profileId: { $in: pIds }, moderationStatus: { $ne: "rejected" }, deletedAt: null },
+      { sort: { isPrimary: -1, sortOrder: 1 } },
+    ),
     cIds.length > 0
       ? cols.cases.findAll({ id: { $in: cIds } }, { projection: { id: 1, refCode: 1 } })
       : Promise.resolve([]),
-    cols.lookupItems.findAll({
-      listKey: { $in: ["religion", "caste", "denomination", "mother_tongue", "city", "state"] },
-    }),
+    preloadedLookupMap
+      ? Promise.resolve([])
+      : cols.lookupItems.findAll({
+          listKey: { $in: ["religion", "caste", "denomination", "mother_tongue", "city", "state"] },
+        }),
   ]);
 
   const bioMap = new Map(biodataDocs.map((b) => [b.profileId, b]));
   const caseRefMap = new Map(caseDocs.map((c) => [c.id, c.refCode]));
-  const lookupMap = new Map(lookupDocs.map((l) => [l.id, l.labelEn]));
+  const lookupMap = preloadedLookupMap ?? new Map(lookupDocs.map((l) => [l.id, l.labelEn]));
   const photoIdsByProfile = new Map<string, string[]>();
   for (const ph of photoDocs) {
     const arr = photoIdsByProfile.get(ph.profileId) ?? [];
@@ -207,9 +211,18 @@ export async function listFindMatchesForMember(
   const cols = getCollections(db);
   const now = options.now ?? Date.now();
 
-  const caseRow = await cols.cases.findOne({ id: caseId, accountId: principal.accountId });
+  const [caseRow, profileByCase, cachedLookups] = await Promise.all([
+    cols.cases.findOne({ id: caseId, accountId: principal.accountId }),
+    cols.profiles.findOne({
+      currentCaseId: caseId,
+      accountId: principal.accountId,
+      deletedAt: null,
+    }),
+    !options.db ? getPublicLookups(principal) : Promise.resolve(null),
+  ]);
   if (!caseRow) throw new NotFoundError("Case not found");
-  const myProfile = await cols.profiles.findOne({ id: caseRow.profileId, deletedAt: null });
+  const myProfile =
+    profileByCase ?? (await cols.profiles.findOne({ id: caseRow.profileId, deletedAt: null }));
   if (!myProfile) throw new NotFoundError("Profile not found");
 
   const isApproved = Boolean(
@@ -267,7 +280,20 @@ export async function listFindMatchesForMember(
       : [];
 
   const allProfiles = [...eligibleRows, ...extraProfiles];
-  const cardMap = await hydrateMatchCards(db, allProfiles, principal.sessionId, now);
+  let preloadedLookupMap: Map<string, string> | undefined;
+  if (cachedLookups) {
+    preloadedLookupMap = new Map();
+    for (const items of Object.values(cachedLookups)) {
+      for (const item of items) preloadedLookupMap.set(item.id, item.labelEn);
+    }
+  }
+  const cardMap = await hydrateMatchCards(
+    db,
+    allProfiles,
+    principal.sessionId,
+    now,
+    preloadedLookupMap,
+  );
 
   const sentRequests = outgoingDocs
     .map((d) => {

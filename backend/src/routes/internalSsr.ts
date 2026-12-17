@@ -20,6 +20,7 @@ import {
   getMemberProfileDetail,
   getOwnAccountSummary,
   getPublicFeaturedProfiles,
+  getPublicLookups,
   getPublicNavVisibility,
   getPublicProfileDetail,
   getPublishedContentPage,
@@ -309,7 +310,10 @@ internalSsrRouter.get("/api/internal/ssr/account/settings", async (req, res) => 
 internalSsrRouter.get("/api/internal/ssr/account/suggestions", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const dashboard = await getMemberDashboard(principal);
+    const [dashboard, lookups] = await Promise.all([
+      getMemberDashboard(principal),
+      getPublicLookups(principal),
+    ]);
     const requestedCaseId = req.query.caseId ? String(req.query.caseId) : null;
     const casesWithIds = dashboard.profiles.filter((p) => p.caseId);
     const activeCaseId =
@@ -339,6 +343,7 @@ internalSsrRouter.get("/api/internal/ssr/account/suggestions", async (req, res) 
       activeCaseId,
       suggestions,
       findMatches,
+      lookups,
     });
   } catch (err) {
     return handleApiError(res, err, "Unable to load suggestions");
