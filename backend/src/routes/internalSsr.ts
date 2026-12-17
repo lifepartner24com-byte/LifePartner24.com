@@ -8,6 +8,8 @@ import {
 } from "@/auth/principals";
 import { ADMIN_EMAIL } from "@/config/admin";
 import { getEnv } from "@/config/env";
+import { getDbConnection } from "@/db/client";
+import { getCollections } from "@/db/collections";
 import {
   adminGetUserWorkspace,
   adminListAuditLogs,
@@ -310,20 +312,77 @@ internalSsrRouter.get("/api/internal/ssr/account/settings", async (req, res) => 
 internalSsrRouter.get("/api/internal/ssr/account/suggestions", async (req, res) => {
   try {
     const { principal, csrfSecret } = await requireMemberPrincipal(req, { checkCsrf: false });
-    const [dashboard, lookups] = await Promise.all([
-      getMemberDashboard(principal),
+    const { db } = await getDbConnection();
+    const cols = getCollections(db);
+
+    const [profileDocs, caseDocs, unreadNotificationsCount, lookups] = await Promise.all([
+      cols.profiles.findAll(
+        { accountId: principal.accountId, deletedAt: null },
+        { sort: { updatedAt: -1 } },
+      ),
+      cols.cases.findAll({ accountId: principal.accountId }),
+      cols.notifications.countDocuments({
+        accountId: principal.accountId,
+        channel: "in_app",
+        readAt: null,
+      }),
       getPublicLookups(principal),
     ]);
+
+    const caseById = new Map(caseDocs.map((c) => [c.id, c]));
+    const profileById = new Map(profileDocs.map((p) => [p.id, p]));
+    const lookupMap = new Map<string, string>();
+    for (const items of Object.values(lookups)) {
+      for (const item of items) lookupMap.set(item.id, item.labelEn);
+    }
+
+    const dashboard = {
+      profiles: profileDocs.map((row) => {
+        const c = row.currentCaseId ? (caseById.get(row.currentCaseId) ?? null) : null;
+        return {
+          profileId: row.id,
+          subjectName: row.subjectName,
+          relationship: row.relationship,
+          gender: row.gender,
+          maritalStatus: row.maritalStatus,
+          pausedAt: row.pausedAt,
+          showcasePublic: Boolean(row.showcasePublic),
+          completionPercent: 100,
+          caseId: c?.id ?? null,
+          refCode: c?.refCode ?? null,
+          caseState: c?.state ?? null,
+          closedOutcome: c?.closedOutcome ?? null,
+          caseVersion: c?.version ?? null,
+          openSuggestionsCount: 0,
+          hasOpenCallback: false,
+          updatedAt: row.updatedAt,
+        };
+      }),
+      unreadNotificationsCount,
+    };
+
     const requestedCaseId = req.query.caseId ? String(req.query.caseId) : null;
     const casesWithIds = dashboard.profiles.filter((p) => p.caseId);
     const activeCaseId =
       (requestedCaseId && casesWithIds.find((c) => c.caseId === requestedCaseId)?.caseId) ||
       casesWithIds[0]?.caseId ||
       null;
+    const activeCaseRow = activeCaseId ? (caseById.get(activeCaseId) ?? undefined) : undefined;
+    const activeProfileRow = activeCaseRow
+      ? (profileById.get(activeCaseRow.profileId) ?? undefined)
+      : undefined;
+
     const [suggestions, findMatches] = activeCaseId
       ? await Promise.all([
-          listMemberSuggestions(principal, activeCaseId),
-          listFindMatchesForMember(principal, activeCaseId),
+          listMemberSuggestions(principal, activeCaseId, {
+            skipCaseCheck: Boolean(activeCaseRow),
+            preloadedLabelMap: lookupMap,
+          }),
+          listFindMatchesForMember(principal, activeCaseId, {
+            preloadedCase: activeCaseRow,
+            preloadedProfile: activeProfileRow,
+            preloadedLookupMap: lookupMap,
+          }),
         ])
       : [
           [],

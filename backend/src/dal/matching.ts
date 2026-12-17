@@ -387,7 +387,7 @@ export async function approveAndSendSuggestion(
 export async function listMemberSuggestions(
   principal: MemberPrincipal,
   caseId: string,
-  options: { now?: number; db?: Db } = {},
+  options: { now?: number; db?: Db; skipCaseCheck?: boolean; preloadedLabelMap?: Map<string, string> } = {},
 ): Promise<
   Array<{
     suggestionId: string;
@@ -400,8 +400,10 @@ export async function listMemberSuggestions(
   const cols = getCollections(db);
   const now = options.now ?? Date.now();
 
-  const caseRow = await cols.cases.findOne({ id: caseId, accountId: principal.accountId });
-  if (!caseRow) throw new NotFoundError("Case not found");
+  if (!options.skipCaseCheck) {
+    const caseRow = await cols.cases.findOne({ id: caseId, accountId: principal.accountId });
+    if (!caseRow) throw new NotFoundError("Case not found");
+  }
 
   const sugDocs = await cols.suggestions.findAll({
     caseId,
@@ -413,24 +415,26 @@ export async function listMemberSuggestions(
   const candProfiles = await cols.profiles.findAll({ id: { $in: candProfileIds } });
   const profMap = new Map(candProfiles.map((p) => [p.id, p]));
 
-  const lookupIds = new Set<string>();
-  for (const p of candProfiles) {
-    lookupIds.add(p.religionId);
-    lookupIds.add(p.stateId);
-    if (p.casteId) lookupIds.add(p.casteId);
-    if (p.denominationId) lookupIds.add(p.denominationId);
-    if (p.educationLevelId) lookupIds.add(p.educationLevelId);
-    if (p.occupationId) lookupIds.add(p.occupationId);
-  }
+  const labelMap = options.preloadedLabelMap ?? new Map<string, string>();
+  if (!options.preloadedLabelMap) {
+    const lookupIds = new Set<string>();
+    for (const p of candProfiles) {
+      lookupIds.add(p.religionId);
+      lookupIds.add(p.stateId);
+      if (p.casteId) lookupIds.add(p.casteId);
+      if (p.denominationId) lookupIds.add(p.denominationId);
+      if (p.educationLevelId) lookupIds.add(p.educationLevelId);
+      if (p.occupationId) lookupIds.add(p.occupationId);
+    }
 
-  const labelMap = new Map<string, string>();
-  if (lookupIds.size > 0) {
-    const items = await cols.lookupItems.findAll(
-      { id: { $in: [...lookupIds] } },
-      { projection: { id: 1, labelEn: 1 } },
-    );
-    for (const item of items) {
-      labelMap.set(item.id, item.labelEn);
+    if (lookupIds.size > 0) {
+      const items = await cols.lookupItems.findAll(
+        { id: { $in: [...lookupIds] } },
+        { projection: { id: 1, labelEn: 1 } },
+      );
+      for (const item of items) {
+        labelMap.set(item.id, item.labelEn);
+      }
     }
   }
 

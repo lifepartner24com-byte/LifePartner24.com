@@ -197,7 +197,13 @@ async function hydrateMatchCards(
 export async function listFindMatchesForMember(
   principal: MemberPrincipal,
   caseId: string,
-  options: { now?: number; db?: Db } = {},
+  options: {
+    now?: number;
+    db?: Db;
+    preloadedCase?: { id: string; profileId: string; state: string };
+    preloadedProfile?: { id: string; gender: string; isMatchable: number };
+    preloadedLookupMap?: Map<string, string>;
+  } = {},
 ): Promise<{
   isApproved: boolean;
   eligibleProfiles: PublicMatchProfileCard[];
@@ -211,18 +217,35 @@ export async function listFindMatchesForMember(
   const cols = getCollections(db);
   const now = options.now ?? Date.now();
 
-  const [caseRow, profileByCase, cachedLookups] = await Promise.all([
-    cols.cases.findOne({ id: caseId, accountId: principal.accountId }),
-    cols.profiles.findOne({
-      currentCaseId: caseId,
-      accountId: principal.accountId,
-      deletedAt: null,
-    }),
-    !options.db ? getPublicLookups(principal) : Promise.resolve(null),
-  ]);
+  let caseRow = options.preloadedCase ?? null;
+  let myProfile = options.preloadedProfile ?? null;
+  let preloadedLookupMap = options.preloadedLookupMap;
+
+  if (!caseRow || !myProfile || (!preloadedLookupMap && !options.db)) {
+    const [fetchedCase, fetchedProfileByCase, cachedLookups] = await Promise.all([
+      caseRow ? Promise.resolve(caseRow) : cols.cases.findOne({ id: caseId, accountId: principal.accountId }),
+      myProfile
+        ? Promise.resolve(myProfile)
+        : cols.profiles.findOne({
+            currentCaseId: caseId,
+            accountId: principal.accountId,
+            deletedAt: null,
+          }),
+      !preloadedLookupMap && !options.db ? getPublicLookups(principal) : Promise.resolve(null),
+    ]);
+    caseRow = fetchedCase;
+    myProfile =
+      fetchedProfileByCase ??
+      (caseRow ? await cols.profiles.findOne({ id: caseRow.profileId, deletedAt: null }) : null);
+    if (cachedLookups) {
+      preloadedLookupMap = new Map();
+      for (const items of Object.values(cachedLookups)) {
+        for (const item of items) preloadedLookupMap.set(item.id, item.labelEn);
+      }
+    }
+  }
+
   if (!caseRow) throw new NotFoundError("Case not found");
-  const myProfile =
-    profileByCase ?? (await cols.profiles.findOne({ id: caseRow.profileId, deletedAt: null }));
   if (!myProfile) throw new NotFoundError("Profile not found");
 
   const isApproved = Boolean(
@@ -280,13 +303,6 @@ export async function listFindMatchesForMember(
       : [];
 
   const allProfiles = [...eligibleRows, ...extraProfiles];
-  let preloadedLookupMap: Map<string, string> | undefined;
-  if (cachedLookups) {
-    preloadedLookupMap = new Map();
-    for (const items of Object.values(cachedLookups)) {
-      for (const item of items) preloadedLookupMap.set(item.id, item.labelEn);
-    }
-  }
   const cardMap = await hydrateMatchCards(
     db,
     allProfiles,
