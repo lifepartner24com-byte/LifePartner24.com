@@ -43,6 +43,12 @@ function renderTemplatedText(templateKey: string, varsJson: string): string {
         return "Someone sent you a match interest! Open Find Matches → Incoming Requests to review and respond.";
       case "match_mutual":
         return "You have a Mutual Match! Our office will coordinate a meeting for both families.";
+      case "match_confirmed":
+        return `Congratulations! Your match for ${ref} has been confirmed. Your profile is now private and removed from Find Matches.`;
+      case "match_rejected":
+        return `Following your meeting for ${ref}, this match did not proceed. Your profile remains active and eligible in Find Matches.`;
+      case "match_closed_other_matched":
+        return "Your match request was automatically closed because the member has mutually matched with another profile. You can continue exploring other profiles in Find Matches.";
       case "match_declined":
         return "A match interest was declined by the other family.";
       case "desk_will_call":
@@ -57,11 +63,9 @@ function renderTemplatedText(templateKey: string, varsJson: string): string {
 export function MemberNotificationsClient({
   csrfToken,
   initialItems,
-  requiresStage1 = false,
 }: {
   csrfToken: string;
   initialItems: MemberNotificationRow[];
-  requiresStage1?: boolean;
 }) {
   const { pushToast } = useAppShell();
   const [items, setItems] = useState(initialItems);
@@ -94,8 +98,8 @@ export function MemberNotificationsClient({
         <EmptyStateCard
           title="No notifications yet"
           description="Updates about verification calls, match interests, and scheduled meetings appear here."
-          actionHref={requiresStage1 ? "/account/profiles/new" : "/account"}
-          actionLabel={requiresStage1 ? "Back to Biodata" : "Back to Dashboard"}
+          actionHref="/account"
+          actionLabel="Back to Overview"
         />
       ) : (
         <ul className="space-y-3">

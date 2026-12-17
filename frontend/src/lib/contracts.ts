@@ -544,6 +544,10 @@ export interface StaffLedgerData {
 export interface StaffMeetingItem {
   id: string;
   introductionId: string;
+  memberAName?: string | null;
+  memberARef?: string | null;
+  memberBName?: string | null;
+  memberBRef?: string | null;
   scheduledAt: number;
   mode: string;
   locationNote: string | null;

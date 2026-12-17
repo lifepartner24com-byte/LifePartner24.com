@@ -651,23 +651,47 @@ export async function listStaffMeetingsQueue(
   assertStaffPermission(principal, "P29");
 
   const rows = await cols.meetings.findAll({}, { sort: { scheduledAt: 1 }, limit: 100 });
+  const introIds = [...new Set(rows.map((m) => m.introductionId))];
+  const intros =
+    introIds.length > 0 ? await cols.introductions.findAll({ id: { $in: introIds } }) : [];
+  const introMap = new Map(intros.map((i) => [i.id, i]));
 
-  return rows.map((m) => ({
-    id: m.id,
-    introductionId: m.introductionId,
-    scheduledAt: m.scheduledAt,
-    mode: m.mode,
-    locationNote: m.locationNoteEnc
-      ? decryptField("meetings", "location_note_enc", m.id, asBuffer(m.locationNoteEnc))
-      : null,
-    status: m.status,
-    aOutcome: m.aOutcome,
-    bOutcome: m.bOutcome,
-    outcomeNotes: m.outcomeNotesEnc
-      ? decryptField("meetings", "outcome_notes_enc", m.id, asBuffer(m.outcomeNotesEnc))
-      : null,
-    followUpAt: m.followUpAt,
-  }));
+  const profileIds = [...new Set(intros.flatMap((i) => [i.aProfileId, i.bProfileId]))];
+  const caseIds = [...new Set(intros.flatMap((i) => [i.aCaseId, i.bCaseId]))];
+  const [profiles, cases] = await Promise.all([
+    profileIds.length > 0
+      ? cols.profiles.findAll({ id: { $in: profileIds } }, { projection: { id: 1, subjectName: 1 } })
+      : Promise.resolve([]),
+    caseIds.length > 0
+      ? cols.cases.findAll({ id: { $in: caseIds } }, { projection: { id: 1, refCode: 1 } })
+      : Promise.resolve([]),
+  ]);
+  const pMap = new Map(profiles.map((p) => [p.id, p.subjectName]));
+  const cMap = new Map(cases.map((c) => [c.id, c.refCode]));
+
+  return rows.map((m) => {
+    const intro = introMap.get(m.introductionId);
+    return {
+      id: m.id,
+      introductionId: m.introductionId,
+      memberAName: intro ? (pMap.get(intro.aProfileId) ?? "Member A") : null,
+      memberARef: intro ? (cMap.get(intro.aCaseId) ?? intro.aCaseId.slice(0, 8)) : null,
+      memberBName: intro ? (pMap.get(intro.bProfileId) ?? "Member B") : null,
+      memberBRef: intro ? (cMap.get(intro.bCaseId) ?? intro.bCaseId.slice(0, 8)) : null,
+      scheduledAt: m.scheduledAt,
+      mode: m.mode,
+      locationNote: m.locationNoteEnc
+        ? decryptField("meetings", "location_note_enc", m.id, asBuffer(m.locationNoteEnc))
+        : null,
+      status: m.status,
+      aOutcome: m.aOutcome,
+      bOutcome: m.bOutcome,
+      outcomeNotes: m.outcomeNotesEnc
+        ? decryptField("meetings", "outcome_notes_enc", m.id, asBuffer(m.outcomeNotesEnc))
+        : null,
+      followUpAt: m.followUpAt,
+    };
+  });
 }
 
 export async function listStaffEnquiries(

@@ -1008,7 +1008,7 @@ export async function recordMeetingOutcome(
 
         await txCols.profiles.updateOne(
           { id: c.profileId },
-          { $set: { isMatchable: 0, updatedAt: now } },
+          { $set: { isMatchable: 0, showcasePublic: 0, updatedAt: now } },
         );
 
         const tId = generateId();
@@ -1031,10 +1031,26 @@ export async function recordMeetingOutcome(
         await txCols.suggestions.updateMany(
           {
             $or: [{ profileId: c.profileId }, { candidateProfileId: c.profileId }],
-            status: { $in: ["proposed", "sent"] },
+            status: { $in: ["proposed", "sent", "requested", "notified", "pending"] },
           },
           { $set: { status: "withdrawn", respondedAt: now } },
         );
+
+        await Promise.all([
+          txCols.profileShortlists.deleteMany({
+            $or: [{ profileId: c.profileId }, { targetProfileId: c.profileId }],
+          }),
+          txCols.profileViews.deleteMany({
+            $or: [{ viewerProfileId: c.profileId }, { targetProfileId: c.profileId }],
+          }),
+          enqueueNotificationInTx(principal, txDb, {
+            accountId: c.accountId,
+            templateKey: "match_confirmed",
+            channel: "in_app",
+            vars: { ref: c.refCode },
+            now,
+          }),
+        ]);
       }
       return { closedMatched: true };
     }
@@ -1043,6 +1059,18 @@ export async function recordMeetingOutcome(
       await txCols.introductions.updateOne(
         { id: intro.id },
         { $set: { state: "closed", closeReason: "not_proceeding", closedAt: now, updatedAt: now } },
+      );
+
+      await txCols.suggestions.updateMany(
+        {
+          $or: [
+            { id: intro.suggestionId },
+            { profileId: intro.aProfileId, candidateProfileId: intro.bProfileId },
+            { profileId: intro.bProfileId, candidateProfileId: intro.aProfileId },
+          ],
+          status: "mutual_acceptance",
+        },
+        { $set: { status: "rejected", memberResponse: "rejected", respondedAt: now } },
       );
 
       for (const c of [caseA, caseB]) {
@@ -1054,6 +1082,10 @@ export async function recordMeetingOutcome(
         await txCols.cases.updateOne(
           { id: c.id },
           { $set: { state: nextState, version: c.version + 1, updatedAt: now } },
+        );
+        await txCols.profiles.updateOne(
+          { id: c.profileId, deletedAt: null },
+          { $set: { isMatchable: 1, updatedAt: now } },
         );
         const tId = generateId();
         await txCols.caseTransitions.insertOne({
@@ -1070,6 +1102,13 @@ export async function recordMeetingOutcome(
           notesEnc: null,
           requestId: principal.requestId,
           createdAt: now,
+        });
+        await enqueueNotificationInTx(principal, txDb, {
+          accountId: c.accountId,
+          templateKey: "match_rejected",
+          channel: "in_app",
+          vars: { ref: c.refCode },
+          now,
         });
       }
     }

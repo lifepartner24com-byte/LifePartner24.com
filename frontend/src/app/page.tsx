@@ -372,7 +372,28 @@ export default async function HomePage() {
               <span>Tailored to Your Family Budget</span>
             </li>
           </ul>
-          <div className="mt-7 flex flex-wrap gap-3">
+          <div className="mt-5 space-y-1 text-sm font-semibold text-[var(--ink-primary)]">
+            <p className="text-xs font-semibold tracking-wider text-[var(--ink-muted)] uppercase">
+              Event Management Contact
+            </p>
+            <div>
+              <a
+                href="tel:+919291456431"
+                className="underline decoration-[var(--accent-gold)] underline-offset-4 hover:text-[var(--accent-gold-text)]"
+              >
+                9291456431
+              </a>
+            </div>
+            <div>
+              <a
+                href="tel:+918184950531"
+                className="underline decoration-[var(--accent-gold)] underline-offset-4 hover:text-[var(--accent-gold-text)]"
+              >
+                8184950531
+              </a>
+            </div>
+          </div>
+          <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/event-management" className="lp-btn lp-btn-secondary">
               Enquire About Events
             </Link>

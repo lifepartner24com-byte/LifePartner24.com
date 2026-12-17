@@ -1,9 +1,8 @@
-import { redirect } from "next/navigation";
 import { fetchBackendSsr } from "@/lib/backendClient";
 import type { PublicNavVisibility } from "@/lib/contracts";
 import { isTemporaryDeploymentMode } from "@/lib/deployment";
 
-export async function loadPublicShellContext(options?: {
+export async function loadPublicShellContext(_options?: {
   allowWithoutStage1?: boolean;
 }): Promise<{
   navVisibility: PublicNavVisibility;
@@ -11,6 +10,7 @@ export async function loadPublicShellContext(options?: {
   isAdminSignedIn: boolean;
   csrfToken: string | null;
 }> {
+  void _options;
   if (isTemporaryDeploymentMode()) {
     return {
       navVisibility: {
@@ -51,10 +51,6 @@ export async function loadPublicShellContext(options?: {
       isAdminSignedIn: false,
       csrfToken: null,
     };
-  }
-
-  if (payload.requiresStage1 && !options?.allowWithoutStage1) {
-    redirect("/account/profiles/new");
   }
 
   return payload;

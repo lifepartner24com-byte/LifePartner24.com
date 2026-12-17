@@ -27,14 +27,11 @@ export default async function MemberSettingsPage() {
     throw err;
   }
 
-  if (payload.hasStage1Profile === false) {
-    redirect("/account/profiles/new");
-  }
-
   return (
     <MemberShell
       csrfToken={payload.csrfToken}
       unreadNotifications={payload.unreadNotificationsCount}
+      requiresStage1={payload.hasStage1Profile === false}
     >
       <MemberSettingsClient
         csrfToken={payload.csrfToken}

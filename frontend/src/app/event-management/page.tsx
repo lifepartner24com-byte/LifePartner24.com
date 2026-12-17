@@ -1,11 +1,15 @@
 import Image from "next/image";
-import { Flower2, Heart, Landmark, Users } from "lucide-react";
+import { Flower2, Heart, Landmark, Phone, Users } from "lucide-react";
 import { EventEnquiryFormClient } from "@/components/PublicForms";
 import { PublicShell } from "@/components/SiteChrome";
-import { BRAND_CONTACT } from "@/lib/format";
 import { loadPublicShellContext } from "@/lib/publicShell";
 
 export const dynamic = "force-dynamic";
+
+const EVENT_MANAGEMENT_PHONES = [
+  { display: "9291456431", href: "tel:+919291456431" },
+  { display: "8184950531", href: "tel:+918184950531" },
+] as const;
 
 const SERVICES = [
   { icon: Heart, title: "Engagements", text: "Intimate and traditional engagement ceremonies, planned around your family customs." },
@@ -31,16 +35,21 @@ export default async function EventManagementPage() {
           <h1 className="mt-3">Event Management</h1>
           <p className="mt-4 max-w-lg text-[var(--ink-secondary)] sm:text-lg">
             Planning an engagement, reception or family ceremony? Share your requirements and
-            our Hyderabad team will call you, or reach us directly on{" "}
-            <a href={BRAND_CONTACT.phones[0].href} className="font-semibold underline decoration-[var(--accent-gold)] underline-offset-4">
-              {BRAND_CONTACT.phones[0].display}
-            </a>{" "}
-            or{" "}
-            <a href={BRAND_CONTACT.phones[1].href} className="font-semibold underline decoration-[var(--accent-gold)] underline-offset-4">
-              {BRAND_CONTACT.phones[1].display}
-            </a>
-            .
+            our Hyderabad team will call you, or reach us directly:
           </p>
+          <div className="mt-4 space-y-1.5 text-base font-semibold text-[var(--ink-primary)]">
+            {EVENT_MANAGEMENT_PHONES.map((phone) => (
+              <div key={phone.display}>
+                <a
+                  href={phone.href}
+                  className="inline-flex items-center gap-2 underline decoration-[var(--accent-gold)] underline-offset-4 hover:text-[var(--accent-gold-text)]"
+                >
+                  <Phone className="h-4 w-4 text-[var(--accent-gold-text)]" aria-hidden="true" />
+                  <span>{phone.display}</span>
+                </a>
+              </div>
+            ))}
+          </div>
           <div className="mt-7">
             <a href="#enquiry" className="lp-btn lp-btn-primary">Make an Enquiry</a>
           </div>

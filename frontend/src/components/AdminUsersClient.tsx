@@ -25,10 +25,14 @@ const VERIFIED_STATES = new Set([
   "MeetingScheduled",
 ]);
 
-function displayCaseLabel(state: string | null): string {
+function displayCaseLabel(state: string | null, closedOutcome?: string | null): string {
   if (!state) return "No Biodata";
   if (VERIFIED_STATES.has(state)) return "Verified & Active";
-  if (state === "Closed") return "Rejected";
+  if (state === "Closed") {
+    if (closedOutcome === "Matched") return "Matched";
+    if (closedOutcome === "Withdrawn") return "Withdrawn";
+    return "Rejected";
+  }
   return "Pending Verification";
 }
 
@@ -170,7 +174,7 @@ export function AdminUsersClient({
                         {item.relationship ? ` · ${item.relationship}` : ""}
                       </p>
                     </div>
-                    <StatusBadge label={displayCaseLabel(item.caseState)} />
+                    <StatusBadge label={displayCaseLabel(item.caseState, item.closedOutcome)} />
                   </div>
 
                   <div className="space-y-0.5 text-[11px] text-[var(--ink-secondary)]">
@@ -291,7 +295,7 @@ export function AdminUsersClient({
                       </td>
 
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <StatusBadge label={displayCaseLabel(item.caseState)} />
+                        <StatusBadge label={displayCaseLabel(item.caseState, item.closedOutcome)} />
                       </td>
 
                       <td className="px-4 py-3 text-right whitespace-nowrap">

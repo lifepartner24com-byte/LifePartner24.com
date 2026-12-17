@@ -30,17 +30,15 @@ export default async function MemberDashboardPage() {
     throw err;
   }
 
-  const isVerified = payload.dashboard.profiles.some((p) =>
+  const isApprovedForMatching = payload.dashboard.profiles.some((p) =>
     VERIFIED_STATES.has(p.caseState ?? ""),
   );
-  if (!isVerified) {
-    redirect("/account/profiles/new");
-  }
 
   return (
     <MemberShell
       csrfToken={payload.csrfToken}
       unreadNotifications={payload.dashboard.unreadNotificationsCount}
+      requiresStage1={!isApprovedForMatching}
     >
       <MemberDashboardClient
         csrfToken={payload.csrfToken}

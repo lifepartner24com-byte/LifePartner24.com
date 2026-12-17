@@ -299,7 +299,7 @@ export async function listFindMatchesForMember(
 
   const extraProfiles =
     extraIds.length > 0
-      ? await cols.profiles.findAll({ id: { $in: extraIds }, deletedAt: null })
+      ? await cols.profiles.findAll({ id: { $in: extraIds }, isMatchable: 1, deletedAt: null })
       : [];
 
   const allProfiles = [...eligibleRows, ...extraProfiles];
@@ -452,6 +452,68 @@ export async function recordMemberProfileView(
   return { recorded: true };
 }
 
+async function autoRejectCompetingRequestsInTx(
+  principal: MemberPrincipal,
+  txDb: Db,
+  params: {
+    winningRequestId: string;
+    profileAId: string;
+    profileBId: string;
+    now: number;
+  },
+): Promise<void> {
+  const txCols = getCollections(txDb);
+  const competing = await txCols.suggestions.findAll({
+    id: { $ne: params.winningRequestId },
+    status: { $in: ["requested", "notified", "pending", "proposed", "sent"] },
+    $or: [
+      { profileId: { $in: [params.profileAId, params.profileBId] } },
+      { candidateProfileId: { $in: [params.profileAId, params.profileBId] } },
+    ],
+  });
+  if (competing.length === 0) return;
+
+  const competingIds = competing.map((c) => c.id);
+  await txCols.suggestions.updateMany(
+    { id: { $in: competingIds } },
+    {
+      $set: {
+        status: "rejected",
+        memberResponse: "rejected",
+        memberRespondedAt: params.now,
+        respondedAt: params.now,
+      },
+    },
+  );
+
+  // Notify third-party senders whose pending requests were automatically closed
+  const notifyProfileIds = Array.from(
+    new Set(
+      competing
+        .flatMap((c) => [c.profileId, c.candidateProfileId])
+        .filter((pid) => pid !== params.profileAId && pid !== params.profileBId),
+    ),
+  );
+  if (notifyProfileIds.length > 0) {
+    const otherProfiles = await txCols.profiles.findAll(
+      { id: { $in: notifyProfileIds } },
+      { projection: { accountId: 1 } },
+    );
+    const notifiedAccounts = new Set<string>();
+    for (const op of otherProfiles) {
+      if (notifiedAccounts.has(op.accountId)) continue;
+      notifiedAccounts.add(op.accountId);
+      await enqueueNotificationInTx(principal, txDb, {
+        accountId: op.accountId,
+        templateKey: "match_closed_other_matched",
+        channel: "in_app",
+        vars: { ref: "Match request closed" },
+        now: params.now,
+      });
+    }
+  }
+}
+
 export async function submitMemberMatchRequest(
   principal: MemberPrincipal,
   input: {
@@ -535,6 +597,12 @@ export async function submitMemberMatchRequest(
           closedAt: null,
         });
       }
+      await autoRejectCompetingRequestsInTx(principal, txDb, {
+        winningRequestId: reverseOpen.id,
+        profileAId: targetProfile.id,
+        profileBId: caseRow.profileId,
+        now,
+      });
       await enqueueNotificationInTx(principal, txDb, {
         accountId: targetProfile.accountId,
         templateKey: "match_mutual",
@@ -718,6 +786,13 @@ export async function respondToIncomingMatchRequest(
         closedAt: null,
       });
     }
+
+    await autoRejectCompetingRequestsInTx(principal, txDb, {
+      winningRequestId: reqDoc.id,
+      profileAId: fromProfile.id,
+      profileBId: myProfile.id,
+      now,
+    });
 
     const alertId = generateId();
     await txCols.staffAlerts.insertOne({

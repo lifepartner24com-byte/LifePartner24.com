@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
+  Lock,
   Pause,
   Play,
   Settings,
@@ -78,6 +79,22 @@ export function MemberDashboardClient({
     name: string;
   } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  const canBrowseMatches = dashboard.profiles.some(
+    (p) =>
+      p.caseState &&
+      [
+        "Active",
+        "MatchSuggested",
+        "MemberInterested",
+        "CounterpartyFlagged",
+        "BothConsented",
+        "MeetingScheduled",
+      ].includes(p.caseState),
+  );
+  const isMatchConfirmed = dashboard.profiles.some(
+    (p) => p.caseState === "Closed" && p.closedOutcome === "Matched",
+  );
 
   const togglePause = async (profileId: string, paused: boolean) => {
     setBusyId(profileId);
@@ -389,24 +406,48 @@ export function MemberDashboardClient({
           </span>
         </Link>
 
-        <Link
-          href="/account/suggestions"
-          className="lp-card group flex flex-col justify-between p-5 transition hover:border-[var(--accent-gold)]"
-        >
-          <div>
-            <p className="lp-eyebrow">Matchmaking</p>
-            <h3 className="mt-1.5 font-display text-lg font-semibold text-[var(--ink-primary)]">
-              Find Matches
-            </h3>
-            <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-              Browse verified profiles, filter by preferences, and respond to interests.
-            </p>
+        {canBrowseMatches ? (
+          <Link
+            href="/account/suggestions"
+            className="lp-card group flex flex-col justify-between p-5 transition hover:border-[var(--accent-gold)]"
+          >
+            <div>
+              <p className="lp-eyebrow">Matchmaking</p>
+              <h3 className="mt-1.5 font-display text-lg font-semibold text-[var(--ink-primary)]">
+                Find Matches
+              </h3>
+              <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+                Browse verified profiles, filter by preferences, and respond to interests.
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-gold-text)] group-hover:underline">
+              <span>Browse Matches</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+          </Link>
+        ) : (
+          <div
+            aria-disabled="true"
+            className="lp-card flex cursor-not-allowed flex-col justify-between p-5 opacity-70"
+          >
+            <div>
+              <p className="lp-eyebrow">Matchmaking</p>
+              <h3 className="mt-1.5 flex items-center gap-2 font-display text-lg font-semibold text-[var(--ink-primary)]">
+                <span>Find Matches</span>
+                <Lock className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
+              </h3>
+              <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+                {isMatchConfirmed
+                  ? "Congratulations! Your match is confirmed and Find Matches is now closed."
+                  : "Unlocks automatically once our team reviews and approves your Biodata."}
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-muted)]">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isMatchConfirmed ? "Match Confirmed" : "Pending Admin Approval"}</span>
+            </span>
           </div>
-          <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-gold-text)] group-hover:underline">
-            <span>Browse Matches</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
-        </Link>
+        )}
 
         <Link
           href="/account/notifications"

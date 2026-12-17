@@ -2,15 +2,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   adminGetUserWorkspace,
   adminReviewProfileDecision,
+  findAndRankMatches,
   listFindMatchesForMember,
+  recordMeetingOutcome,
   recordMemberProfileView,
   registerMemberAccount,
   respondToIncomingMatchRequest,
+  scheduleMeeting,
   submitMemberMatchRequest,
   submitStage1Case,
   toggleMemberShortlist,
   type MemberPrincipal,
 } from "@/dal";
+import { getCollections } from "@/db/collections";
 import { createTestDbHarness, seedSingleAdmin, type TestDbHarness } from "../helpers/test-env";
 
 describe("Unified Biodata + End-to-End Member A <-> B Matching", () => {
@@ -184,5 +188,107 @@ describe("Unified Biodata + End-to-End Member A <-> B Matching", () => {
     const adminC = await adminGetUserWorkspace(admin, userC.principal.accountId, { db });
     expect(adminC.matches.mutualMatches.length).toBe(1);
     expect(adminC.matches.mutualMatches[0]?.otherName).toBe("Divya");
+
+    // Scenario 3: Competing request auto-rejection + Meeting Match Rejected -> profiles remain eligible
+    const userE = await createVerifiedUser("Rohan", "male", "e@example.com", "+919876543214", "1994-11-05");
+    const userF = await createVerifiedUser("Meera", "female", "f@example.com", "+919876543215", "1997-04-12");
+    const userG = await createVerifiedUser("Vikram", "male", "g@example.com", "+919876543216", "1995-07-21");
+
+    const eLikesF = await submitMemberMatchRequest(userE.principal, {
+      caseId: userE.caseId,
+      targetProfileId: userF.profileId,
+      actionType: "like",
+      db,
+    });
+    const gLikesF = await submitMemberMatchRequest(userG.principal, {
+      caseId: userG.caseId,
+      targetProfileId: userF.profileId,
+      actionType: "like",
+      db,
+    });
+    expect(eLikesF.status).toBe("requested");
+    expect(gLikesF.status).toBe("requested");
+
+    // F accepts E -> G's pending request to F must be auto-rejected!
+    const fAcceptsE = await respondToIncomingMatchRequest(userF.principal, {
+      requestId: eLikesF.requestId,
+      decision: "accept",
+      db,
+    });
+    expect(fAcceptsE.mutualAcceptance).toBe(true);
+
+    const cols = getCollections(db);
+    const gReqDoc = await cols.suggestions.findOne({ id: gLikesF.requestId });
+    expect(gReqDoc?.status).toBe("rejected");
+    const gNotice = await cols.notifications.findOne({
+      accountId: userG.principal.accountId,
+      templateKey: "match_closed_other_matched",
+    });
+    expect(gNotice).toBeTruthy();
+
+    // Admin schedules meeting for E & F, then selects Match Rejected -> both remain eligible in Find Matches
+    const introEF = await cols.introductions.findOne({
+      $or: [
+        { aProfileId: userE.profileId, bProfileId: userF.profileId },
+        { aProfileId: userF.profileId, bProfileId: userE.profileId },
+      ],
+    });
+    expect(introEF).toBeTruthy();
+    const meetingEF = await scheduleMeeting(admin, {
+      introductionId: introEF!.id,
+      scheduledAt: Date.now() + 86_400_000,
+      mode: "office",
+      db,
+    });
+    const rejRes = await recordMeetingOutcome(admin, {
+      meetingId: meetingEF.meetingId,
+      aOutcome: "not_proceeding",
+      bOutcome: "not_proceeding",
+      db,
+    });
+    expect(rejRes.closedMatched).toBe(false);
+
+    // G can still see F in Find Matches (Match Rejected keeps both eligible)
+    const gBrowseAfterRej = await listFindMatchesForMember(userG.principal, userG.caseId, { db });
+    expect(gBrowseAfterRej.eligibleProfiles.some((p) => p.profileId === userF.profileId)).toBe(true);
+
+    // Scenario 4: Admin schedules meeting for C & D, then selects Match Confirmed ->
+    // both removed from Find Matches, invisible to third parties, and excluded from auto-matching
+    const introCD = await cols.introductions.findOne({
+      $or: [
+        { aProfileId: userC.profileId, bProfileId: userD.profileId },
+        { aProfileId: userD.profileId, bProfileId: userC.profileId },
+      ],
+    });
+    expect(introCD).toBeTruthy();
+    const meetingCD = await scheduleMeeting(admin, {
+      introductionId: introCD!.id,
+      scheduledAt: Date.now() + 86_400_000,
+      mode: "office",
+      db,
+    });
+    const confRes = await recordMeetingOutcome(admin, {
+      meetingId: meetingCD.meetingId,
+      aOutcome: "proceeding",
+      bOutcome: "proceeding",
+      db,
+    });
+    expect(confRes.closedMatched).toBe(true);
+
+    // Neither C nor D is visible to third parties (G or F) in Find Matches
+    const gBrowseAfterConf = await listFindMatchesForMember(userG.principal, userG.caseId, { db });
+    expect(gBrowseAfterConf.eligibleProfiles.some((p) => p.profileId === userD.profileId)).toBe(false);
+    const fBrowseAfterConf = await listFindMatchesForMember(userF.principal, userF.caseId, { db });
+    expect(fBrowseAfterConf.eligibleProfiles.some((p) => p.profileId === userC.profileId)).toBe(false);
+
+    // Both C and D are excluded from Admin's future matching suggestions
+    const rankedForG = await findAndRankMatches(admin, userG.caseId, { db });
+    expect(rankedForG.some((r) => r.candidateProfileId === userD.profileId)).toBe(false);
+    const rankedForF = await findAndRankMatches(admin, userF.caseId, { db });
+    expect(rankedForF.some((r) => r.candidateProfileId === userC.profileId)).toBe(false);
+
+    // C and D themselves cannot browse Find Matches anymore
+    const cBrowseClosed = await listFindMatchesForMember(userC.principal, userC.caseId, { db });
+    expect(cBrowseClosed.isApproved).toBe(false);
   });
 });

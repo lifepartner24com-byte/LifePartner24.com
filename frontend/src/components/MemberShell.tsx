@@ -196,16 +196,13 @@ export function MemberShell({
                   const Icon = item.icon;
                   const active = isActive(item.href);
                   const isPending = pendingHref === item.href;
-                  const locked =
-                    requiresStage1 &&
-                    item.href !== "/account/profiles/new" &&
-                    item.href !== "/account/notifications";
+                  const locked = requiresStage1 && item.href === "/account/suggestions";
                   if (locked) {
                     return (
                       <li key={item.href}>
                         <div
                           aria-disabled="true"
-                          title={`${item.label} (Locked until verified)`}
+                          title={`${item.label} (Locked until approved)`}
                           className={`flex cursor-not-allowed items-center rounded-xl py-2 text-sm font-medium text-white/40 ${
                             collapsed ? "justify-center px-2" : "justify-between gap-3 px-3"
                           }`}
@@ -271,31 +268,18 @@ export function MemberShell({
           ))}
         </nav>
 
-        {!requiresStage1 ? (
-          <div className={`relative z-10 border-t border-white/10 ${collapsed ? "p-3" : "p-4"}`}>
-            <Link
-              href="/"
-              title={collapsed ? "Public Website" : undefined}
-              className={`inline-flex min-h-[38px] w-full items-center rounded-xl border border-white/25 bg-[#19181f]/65 py-2 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition hover:bg-white/20 ${
-                collapsed ? "justify-center px-2" : "gap-2 px-3"
-              }`}
-            >
-              <Home className="h-3.5 w-3.5 shrink-0 text-[#ded1a3]" aria-hidden="true" />
-              {!collapsed ? <span>Public Website</span> : null}
-            </Link>
-          </div>
-        ) : !collapsed ? (
-          <div className="relative z-10 border-t border-white/10 p-4 text-[11px] leading-relaxed text-white/75">
-            Submit your Biodata &amp; await Admin verification to unlock the rest of the website.
-          </div>
-        ) : (
-          <div
-            title="Submit your Biodata & await Admin verification to unlock the rest of the website."
-            className="relative z-10 flex justify-center border-t border-white/10 p-3 text-white/50"
+        <div className={`relative z-10 border-t border-white/10 ${collapsed ? "p-3" : "p-4"}`}>
+          <Link
+            href="/"
+            title={collapsed ? "Public Website" : undefined}
+            className={`inline-flex min-h-[38px] w-full items-center rounded-xl border border-white/25 bg-[#19181f]/65 py-2 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition hover:bg-white/20 ${
+              collapsed ? "justify-center px-2" : "gap-2 px-3"
+            }`}
           >
-            <Lock className="h-4 w-4" aria-hidden="true" />
-          </div>
-        )}
+            <Home className="h-3.5 w-3.5 shrink-0 text-[#ded1a3]" aria-hidden="true" />
+            {!collapsed ? <span>Public Website</span> : null}
+          </Link>
+        </div>
       </aside>
 
       {/* Main Column */}
@@ -333,11 +317,9 @@ export function MemberShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              {!requiresStage1 ? (
-                <Link href="/" className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[36px] !px-3 !text-xs sm:hidden">
-                  Home
-                </Link>
-              ) : null}
+              <Link href="/" className="lp-btn lp-btn-quiet lp-btn-sm !min-h-[36px] !px-3 !text-xs sm:hidden">
+                Home
+              </Link>
               <button
                 type="button"
                 disabled={loggingOut}
@@ -374,10 +356,7 @@ export function MemberShell({
                       {section.items.map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
-                        const locked =
-                          requiresStage1 &&
-                          item.href !== "/account/profiles/new" &&
-                          item.href !== "/account/notifications";
+                        const locked = requiresStage1 && item.href === "/account/suggestions";
                         if (locked) {
                           return (
                             <div

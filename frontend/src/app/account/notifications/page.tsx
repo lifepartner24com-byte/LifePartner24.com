@@ -39,7 +39,6 @@ export default async function MemberNotificationsPage() {
       <MemberNotificationsClient
         csrfToken={payload.csrfToken}
         initialItems={payload.notifications}
-        requiresStage1={requiresStage1}
       />
     </MemberShell>
   );

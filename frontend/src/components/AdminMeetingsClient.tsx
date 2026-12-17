@@ -35,8 +35,8 @@ export function AdminMeetingsClient({
       setItems(fresh.meetings);
       pushToast(
         res.closedMatched
-          ? "Both sides proceeding — cases closed as Matched."
-          : "Meeting outcome recorded.",
+          ? "Match Confirmed — both profiles removed from Find Matches and set private."
+          : "Match Rejected — both profiles remain eligible in Find Matches.",
         "success",
       );
     } catch (err) {
@@ -64,14 +64,37 @@ export function AdminMeetingsClient({
             <section key={m.id} className="lp-card flex flex-col justify-between p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold capitalize text-[var(--ink-primary)]">
+                  {m.memberAName || m.memberBName ? (
+                    <p className="font-display text-base font-semibold text-[var(--ink-primary)]">
+                      {m.memberAName ?? "Member A"}{" "}
+                      <span className="font-mono text-[11px] font-normal text-[var(--accent-gold-text)]">
+                        ({m.memberARef ?? "—"})
+                      </span>{" "}
+                      &amp; {m.memberBName ?? "Member B"}{" "}
+                      <span className="font-mono text-[11px] font-normal text-[var(--accent-gold-text)]">
+                        ({m.memberBRef ?? "—"})
+                      </span>
+                    </p>
+                  ) : null}
+                  <p className="mt-1 text-sm font-semibold capitalize text-[var(--ink-primary)]">
                     {m.mode.replaceAll("_", " ")} · {formatIstDateTime(m.scheduledAt)}
                   </p>
                   {m.locationNote ? (
                     <p className="mt-1 text-xs text-[var(--ink-secondary)]">{m.locationNote}</p>
                   ) : null}
                 </div>
-                <StatusBadge label={m.status} />
+                <StatusBadge
+                  label={
+                    m.status === "held" &&
+                    m.aOutcome === "proceeding" &&
+                    m.bOutcome === "proceeding"
+                      ? "Match Confirmed"
+                      : m.status === "held" &&
+                          (m.aOutcome === "not_proceeding" || m.bOutcome === "not_proceeding")
+                        ? "Match Rejected"
+                        : m.status
+                  }
+                />
               </div>
 
               {m.status === "scheduled" ? (
@@ -82,20 +105,22 @@ export function AdminMeetingsClient({
                     onClick={() => void recordOutcome(m.id, "proceeding", "proceeding")}
                     className="lp-btn lp-btn-sm rounded-lg bg-[#2e7d4f] text-white hover:bg-[#256640] disabled:opacity-50"
                   >
-                    Both Proceeding (Close Matched)
+                    Match Confirmed
                   </button>
                   <button
                     type="button"
                     disabled={busyId === m.id}
-                    onClick={() => void recordOutcome(m.id, "not_proceeding", "undecided")}
-                    className="lp-btn lp-btn-quiet lp-btn-sm"
+                    onClick={() => void recordOutcome(m.id, "not_proceeding", "not_proceeding")}
+                    className="lp-btn lp-btn-sm rounded-lg border border-[#e5b8b8] bg-[#fdf2f2] text-[#b43c3c] hover:bg-[#fae2e2] disabled:opacity-50"
                   >
-                    Not Proceeding
+                    Match Rejected
                   </button>
                 </div>
               ) : (
                 <p className="mt-3 border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--ink-muted)]">
-                  Outcome: A={m.aOutcome ?? "—"} · B={m.bOutcome ?? "—"}
+                  {m.aOutcome === "proceeding" && m.bOutcome === "proceeding"
+                    ? "Match Confirmed — both profiles removed from Find Matches."
+                    : "Match Rejected — both profiles remain eligible for future matching."}
                 </p>
               )}
             </section>
