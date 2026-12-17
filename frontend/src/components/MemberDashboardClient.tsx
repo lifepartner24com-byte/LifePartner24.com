@@ -19,14 +19,22 @@ import { useAppShell } from "./AppProviders";
 import { ConfirmModal } from "./ConfirmModal";
 import { EmptyStateCard, StatusBadge } from "./UiPrimitives";
 
-const TIMELINE_MILESTONES = [
+const PROFILE_MILESTONES = [
   { key: "Submitted", label: "Biodata Submitted" },
   { key: "Verification", label: "Verification & Payment" },
   { key: "Active", label: "Verified & Active" },
-  { key: "Matched", label: "Matched" },
 ] as const;
 
-function resolveMilestoneIndex(state: string | null): number {
+const MATCH_MILESTONES = [
+  { key: "Search", label: "Search for Matches" },
+  { key: "Like", label: "Like a Person" },
+  { key: "Confirmed", label: "Match Confirmed" },
+] as const;
+
+function resolveProfileMilestoneIndex(
+  state: string | null,
+  closedOutcome?: string | null,
+): number {
   if (!state || state === "Submitted") return 0;
   if (
     [
@@ -44,13 +52,39 @@ function resolveMilestoneIndex(state: string | null): number {
     return 1;
   }
   if (
-    ["Active", "MatchSuggested", "MemberInterested", "CounterpartyFlagged"].includes(state)
+    [
+      "Active",
+      "MatchSuggested",
+      "MemberInterested",
+      "CounterpartyFlagged",
+      "BothConsented",
+      "MeetingScheduled",
+    ].includes(state) ||
+    (state === "Closed" && closedOutcome === "Matched")
   ) {
-    return 2;
+    return 3; // All 3 profile setup steps completed
   }
-  if (state === "BothConsented" || state === "MeetingScheduled" || state === "Closed") {
-    return 3;
-  }
+  return 0;
+}
+
+function resolveMatchMilestoneIndex(
+  state: string | null,
+  closedOutcome?: string | null,
+  hasLikedMatch?: boolean,
+  hasMutualMatch?: boolean,
+): number {
+  if (state === "Closed" && closedOutcome === "Matched") return 3; // All 3 match steps completed
+  const activeMatchingStates = new Set([
+    "Active",
+    "MatchSuggested",
+    "MemberInterested",
+    "CounterpartyFlagged",
+    "BothConsented",
+    "MeetingScheduled",
+  ]);
+  if (!state || !activeMatchingStates.has(state)) return -1;
+  if (hasMutualMatch || state === "BothConsented" || state === "MeetingScheduled") return 2;
+  if (hasLikedMatch || state === "MemberInterested") return 1;
   return 0;
 }
 
@@ -203,7 +237,13 @@ export function MemberDashboardClient({
       ) : (
         <div className="space-y-5">
           {dashboard.profiles.map((p) => {
-            const currentIdx = resolveMilestoneIndex(p.caseState);
+            const profileIdx = resolveProfileMilestoneIndex(p.caseState, p.closedOutcome);
+            const matchIdx = resolveMatchMilestoneIndex(
+              p.caseState,
+              p.closedOutcome,
+              p.hasLikedMatch,
+              p.hasMutualMatch,
+            );
             const isClosed = p.caseState === "Closed" || !p.caseState;
             const isVerified = Boolean(
               p.caseState &&
@@ -288,57 +328,136 @@ export function MemberDashboardClient({
                   </div>
                 </div>
 
-                {/* Connected Milestone Stepper */}
-                <ol
-                  aria-label="Profile progress milestones"
-                  className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:gap-2"
-                >
-                  {TIMELINE_MILESTONES.map((step, idx) => {
-                    const completed = idx < currentIdx;
-                    const current = idx === currentIdx;
-                    const reached = idx <= currentIdx;
-                    return (
-                      <li key={step.key} className="flex min-w-0 items-center gap-2 lg:flex-col lg:items-start lg:gap-1.5">
-                        <div className="flex items-center gap-2 lg:w-full">
-                          <span
-                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition ${
-                              completed
-                                ? "bg-[var(--accent-gold)] text-white"
-                                : current
-                                  ? "bg-[var(--accent-pink)] text-white ring-4 ring-[var(--accent-pink)]/15"
-                                  : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-muted)]"
-                            }`}
+                {/* Single Contextual Progress Stepper: Profile Progress until Verified, then Match Confirmation Progress */}
+                {profileIdx < PROFILE_MILESTONES.length ? (
+                  <div className="mt-5">
+                    <div className="mb-3 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[var(--ink-primary)]">
+                        Profile Progress
+                      </span>
+                      <span className="text-[11px] font-medium text-[var(--accent-gold-text)]">
+                        In Progress
+                      </span>
+                    </div>
+                    <ol
+                      aria-label="Profile progress milestones"
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:gap-2"
+                    >
+                      {PROFILE_MILESTONES.map((step, idx) => {
+                        const completed = idx < profileIdx;
+                        const current = idx === profileIdx;
+                        const reached = idx <= profileIdx;
+                        return (
+                          <li
+                            key={step.key}
+                            className="flex min-w-0 items-center gap-2 sm:flex-col sm:items-start sm:gap-1.5"
                           >
-                            {completed ? (
-                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                            ) : (
-                              idx + 1
-                            )}
-                          </span>
-                          {idx < TIMELINE_MILESTONES.length - 1 ? (
+                            <div className="flex items-center gap-2 sm:w-full">
+                              <span
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition ${
+                                  completed
+                                    ? "bg-[var(--accent-gold)] text-white"
+                                    : current
+                                      ? "bg-[var(--accent-pink)] text-white ring-4 ring-[var(--accent-pink)]/15"
+                                      : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-muted)]"
+                                }`}
+                              >
+                                {completed ? (
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                ) : (
+                                  idx + 1
+                                )}
+                              </span>
+                              {idx < PROFILE_MILESTONES.length - 1 ? (
+                                <span
+                                  aria-hidden="true"
+                                  className={`hidden h-0.5 flex-1 rounded-full sm:block ${
+                                    idx < profileIdx
+                                      ? "bg-[var(--accent-gold)]"
+                                      : "bg-[var(--border-subtle)]"
+                                  }`}
+                                />
+                              ) : null}
+                            </div>
                             <span
-                              aria-hidden="true"
-                              className={`hidden h-0.5 flex-1 rounded-full lg:block ${
-                                idx < currentIdx
-                                  ? "bg-[var(--accent-gold)]"
-                                  : "bg-[var(--border-subtle)]"
+                              className={`text-[11px] leading-tight ${
+                                reached
+                                  ? "font-semibold text-[var(--ink-primary)]"
+                                  : "text-[var(--ink-muted)]"
                               }`}
-                            />
-                          ) : null}
-                        </div>
-                        <span
-                          className={`text-[11px] leading-tight ${
-                            reached
-                              ? "font-semibold text-[var(--ink-primary)]"
-                              : "text-[var(--ink-muted)]"
-                          }`}
-                        >
-                          {step.label}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
+                            >
+                              {step.label}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                ) : (
+                  <div className="mt-5">
+                    <div className="mb-3 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[var(--ink-primary)]">
+                        Match Confirmation Progress
+                      </span>
+                      <span className="text-[11px] font-medium text-[var(--accent-gold-text)]">
+                        {matchIdx >= MATCH_MILESTONES.length ? "Completed" : "In Progress"}
+                      </span>
+                    </div>
+                    <ol
+                      aria-label="Match confirmation progress milestones"
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:gap-2"
+                    >
+                      {MATCH_MILESTONES.map((step, idx) => {
+                        const completed = matchIdx >= 0 && idx < matchIdx;
+                        const current = matchIdx >= 0 && idx === matchIdx;
+                        const reached = matchIdx >= 0 && idx <= matchIdx;
+                        return (
+                          <li
+                            key={step.key}
+                            className="flex min-w-0 items-center gap-2 sm:flex-col sm:items-start sm:gap-1.5"
+                          >
+                            <div className="flex items-center gap-2 sm:w-full">
+                              <span
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition ${
+                                  completed
+                                    ? "bg-[var(--accent-gold)] text-white"
+                                    : current
+                                      ? "bg-[var(--accent-pink)] text-white ring-4 ring-[var(--accent-pink)]/15"
+                                      : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-muted)]"
+                                }`}
+                              >
+                                {completed ? (
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                ) : (
+                                  idx + 1
+                                )}
+                              </span>
+                              {idx < MATCH_MILESTONES.length - 1 ? (
+                                <span
+                                  aria-hidden="true"
+                                  className={`hidden h-0.5 flex-1 rounded-full sm:block ${
+                                    matchIdx >= 0 && idx < matchIdx
+                                      ? "bg-[var(--accent-gold)]"
+                                      : "bg-[var(--border-subtle)]"
+                                  }`}
+                                />
+                              ) : null}
+                            </div>
+                            <span
+                              className={`text-[11px] leading-tight ${
+                                reached
+                                  ? "font-semibold text-[var(--ink-primary)]"
+                                  : "text-[var(--ink-muted)]"
+                              }`}
+                            >
+                              {step.label}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                )}
 
                 {!isClosed && p.caseId ? (
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">

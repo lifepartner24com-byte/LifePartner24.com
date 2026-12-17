@@ -105,6 +105,8 @@ export interface MemberDashboardSummary {
     caseVersion: number | null;
     openSuggestionsCount: number;
     hasOpenCallback: boolean;
+    hasLikedMatch?: boolean;
+    hasMutualMatch?: boolean;
     updatedAt: number;
   }>;
   unreadNotificationsCount: number;
@@ -193,7 +195,7 @@ export async function getMemberDashboard(
     .filter((id): id is string => Boolean(id));
   const allAcctCaseIds = accountCases.map((c) => c.id);
 
-  const [caseDocs, biodataDocs, prefDocs, photoDocs, sentSugs] =
+  const [caseDocs, biodataDocs, prefDocs, photoDocs, sentSugs, memberMatchSugs] =
     await Promise.all([
       caseIds.length > 0 ? cols.cases.findAll({ id: { $in: caseIds } }) : Promise.resolve([]),
       profileIds.length > 0
@@ -220,6 +222,23 @@ export async function getMemberDashboard(
             { projection: { caseId: 1 } },
           )
         : Promise.resolve([]),
+      profileIds.length > 0
+        ? cols.suggestions.findAll(
+            {
+              $or: [
+                {
+                  profileId: { $in: profileIds },
+                  status: { $in: ["requested", "notified", "pending", "mutual_acceptance"] },
+                },
+                {
+                  candidateProfileId: { $in: profileIds },
+                  status: "mutual_acceptance",
+                },
+              ],
+            },
+            { projection: { profileId: 1, candidateProfileId: 1, status: 1 } },
+          )
+        : Promise.resolve([]),
     ]);
 
   const caseById = new Map(caseDocs.map((c) => [c.id, c]));
@@ -233,6 +252,16 @@ export async function getMemberDashboard(
   const suggMap = new Map<string, number>();
   for (const s of sentSugs) {
     suggMap.set(s.caseId, (suggMap.get(s.caseId) ?? 0) + 1);
+  }
+  const likedProfileSet = new Set<string>();
+  const mutualProfileSet = new Set<string>();
+  for (const ms of memberMatchSugs) {
+    likedProfileSet.add(ms.profileId);
+    if (ms.status === "mutual_acceptance") {
+      likedProfileSet.add(ms.candidateProfileId);
+      mutualProfileSet.add(ms.profileId);
+      mutualProfileSet.add(ms.candidateProfileId);
+    }
   }
   const cbSet = new Set(openCallbacks.map((c) => c.caseId));
 
@@ -261,6 +290,8 @@ export async function getMemberDashboard(
         caseVersion: c?.version ?? null,
         openSuggestionsCount: c ? (suggMap.get(c.id) ?? 0) : 0,
         hasOpenCallback: c ? cbSet.has(c.id) : false,
+        hasLikedMatch: likedProfileSet.has(row.id),
+        hasMutualMatch: mutualProfileSet.has(row.id),
         updatedAt: row.updatedAt,
       };
     }),

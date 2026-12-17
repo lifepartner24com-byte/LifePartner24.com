@@ -109,6 +109,8 @@ export interface MemberDashboardSummary {
     caseVersion: number | null;
     openSuggestionsCount: number;
     hasOpenCallback: boolean;
+    hasLikedMatch?: boolean;
+    hasMutualMatch?: boolean;
     updatedAt: number;
   }>;
   unreadNotificationsCount: number;
