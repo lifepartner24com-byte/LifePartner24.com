@@ -3,10 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
 import type { AdminOverview } from "@/lib/contracts";
-import { apiRequest, formatInrFromPaise } from "@/lib/format";
+import { apiRequest } from "@/lib/format";
 import { useAppShell } from "./AppProviders";
 
-type SettingsTab = "plans" | "stories" | "security";
+type SettingsTab = "security" | "stories";
 
 export function AdminSettingsClient({
   csrfToken,
@@ -16,19 +16,9 @@ export function AdminSettingsClient({
   initialData: AdminOverview;
 }) {
   const { pushToast } = useAppShell();
-  const [tab, setTab] = useState<SettingsTab>("plans");
+  const [tab, setTab] = useState<SettingsTab>("security");
   const [data, setData] = useState(initialData);
   const [busy, setBusy] = useState(false);
-
-  // Plan editor
-  const [planKey, setPlanKey] = useState("");
-  const [planName, setPlanName] = useState("");
-  const [planRupees, setPlanRupees] = useState("1000");
-  const [planDays, setPlanDays] = useState("180");
-  const [planInclusions, setPlanInclusions] = useState(
-    "Verification call,Curated suggestions,Private introductions",
-  );
-  const [planPublic, setPlanPublic] = useState(true);
 
   // Success story editor
   const [storyTitle, setStoryTitle] = useState("");
@@ -47,36 +37,6 @@ export function AdminSettingsClient({
   const reloadAdmin = async () => {
     const fresh = await apiRequest<AdminOverview>("/api/admin/overview");
     setData(fresh);
-  };
-
-  const upsertPlan = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await apiRequest("/api/admin/overview", {
-        method: "POST",
-        csrfToken,
-        body: {
-          action: "upsert_plan",
-          key: planKey,
-          name: planName,
-          pricePaise: Math.round(Number(planRupees) * 100),
-          validityDays: Number(planDays),
-          inclusions: planInclusions
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
-          isPublic: planPublic,
-          active: true,
-        },
-      });
-      await reloadAdmin();
-      pushToast("Membership plan saved.", "success");
-    } catch (err) {
-      pushToast(err instanceof Error ? err.message : "Could not save plan.", "error");
-    } finally {
-      setBusy(false);
-    }
   };
 
   const upsertStory = async (e: FormEvent) => {
@@ -149,16 +109,15 @@ export function AdminSettingsClient({
           <p className="lp-eyebrow">Configuration &amp; Security</p>
           <h1 className="mt-1 !text-3xl">Platform Settings</h1>
           <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-            Manage membership plans, verified success stories, and administrator security.
+            Manage administrator security and published homepage success stories.
           </p>
         </div>
 
         <div className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
           {(
             [
-              ["plans", "Plans"],
-              ["stories", "Success Stories"],
               ["security", "Security & Password"],
+              ["stories", "Success Stories"],
             ] as Array<[SettingsTab, string]>
           ).map(([k, lbl]) => (
             <button
@@ -176,90 +135,6 @@ export function AdminSettingsClient({
           ))}
         </div>
       </header>
-
-      {tab === "plans" ? (
-        <div className="grid gap-6 text-xs lg:grid-cols-2">
-          <form onSubmit={(e) => void upsertPlan(e)} className="lp-card space-y-3 p-6">
-            <h2 className="font-display text-2xl font-semibold text-[#303039]">
-              Add / Update Plan
-            </h2>
-            <input
-              type="text"
-              required
-              placeholder="Key (e.g., signature)"
-              value={planKey}
-              onChange={(e) => setPlanKey(e.target.value)}
-              className="lp-input"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Plan Name"
-              value={planName}
-              onChange={(e) => setPlanName(e.target.value)}
-              className="lp-input"
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <input
-                type="number"
-                required
-                min={1}
-                placeholder="Price (INR)"
-                value={planRupees}
-                onChange={(e) => setPlanRupees(e.target.value)}
-                className="lp-input"
-              />
-              <input
-                type="number"
-                required
-                min={1}
-                placeholder="Validity Days"
-                value={planDays}
-                onChange={(e) => setPlanDays(e.target.value)}
-                className="lp-input"
-              />
-            </div>
-            <textarea
-              rows={2}
-              value={planInclusions}
-              onChange={(e) => setPlanInclusions(e.target.value)}
-              placeholder="Comma-separated inclusions"
-              className="lp-input"
-            />
-            <label className="flex items-center gap-2 text-[#303039]">
-              <input
-                type="checkbox"
-                checked={planPublic}
-                onChange={(e) => setPlanPublic(e.target.checked)}
-                className="h-4 w-4 accent-[#ED3982]"
-              />
-              <span>Publish on public /plans page</span>
-            </label>
-            <button type="submit" disabled={busy} className="lp-btn-primary px-5 py-2 text-xs">
-              Save Plan
-            </button>
-          </form>
-
-          <section className="lp-card p-6">
-            <h2 className="font-display text-2xl font-semibold text-[#303039]">
-              Configured Plans
-            </h2>
-            <ul className="mt-3 space-y-2.5">
-              {data.plans.map((pl) => (
-                <li key={pl.id} className="rounded-xl border border-[#E6E1D3] bg-[#FFFFFF] p-3.5">
-                  <p className="font-semibold text-[#303039]">
-                    {pl.name} ({pl.key}) — {formatInrFromPaise(pl.pricePaise)}
-                  </p>
-                  <p className="text-[#69686A]">
-                    {pl.validityDays}d · {pl.isPublic ? "Public" : "Internal"} ·{" "}
-                    {pl.active ? "Active" : "Inactive"}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
-      ) : null}
 
       {tab === "stories" ? (
         <div className="grid gap-6 text-xs lg:grid-cols-2">
