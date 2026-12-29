@@ -32,6 +32,7 @@ import {
   UnauthorizedError,
 } from "@/dal";
 import { deriveCsrfToken, verifyOriginAndHost } from "@/security/csrf";
+import { timingSafeEqualStrings } from "@/services/crypto";
 import { getEmailSender, isEmailConfigured } from "@/services/email";
 
 export const authRouter = Router();
@@ -251,7 +252,12 @@ const GOOGLE_STATE_COOKIE = "lp_google_oauth_state";
 function sanitizeNextPath(raw: unknown): string {
   if (typeof raw !== "string") return "/account";
   const trimmed = raw.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/admin")) {
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    trimmed.startsWith("/admin")
+  ) {
     return "/account";
   }
   return trimmed;
@@ -342,7 +348,7 @@ authRouter.get("/api/auth/google/callback", async (req, res) => {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
     return res.redirect(302, `${origin}${source}?error=google_not_configured`);
   }
-  if (!code || !expectedState || returnedState !== expectedState) {
+  if (!code || !expectedState || !timingSafeEqualStrings(returnedState, expectedState)) {
     return res.redirect(302, `${origin}${source}?error=google_state_invalid`);
   }
 

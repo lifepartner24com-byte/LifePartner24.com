@@ -60,12 +60,15 @@ export function verifyOriginAndHost(
   // When proxied by Next.js (Vercel -> Render), Host is the backend host while
   // x-forwarded-host carries the browser-facing host.
   const proxySecret = getHeader(req, "x-lp-proxy-secret");
-  const expectedSecret = options?.internalProxySecret;
+  const expectedSecret = options?.internalProxySecret?.trim();
   const trustedProxy =
     Boolean(expectedSecret && proxySecret && timingSafeEqualStrings(proxySecret, expectedSecret));
 
   const forwardedHost = getHeader(req, "x-forwarded-host")?.split(",")[0]?.trim() ?? null;
-  const host = trustedProxy ? (forwardedHost ?? getHeader(req, "host")) : (forwardedHost ?? getHeader(req, "host"));
+  const host =
+    trustedProxy || !expectedSecret
+      ? (forwardedHost ?? getHeader(req, "host"))
+      : getHeader(req, "host");
 
   if (host && !trustedProxy) {
     // Only enforce exact host equality when not using a distinct backend origin

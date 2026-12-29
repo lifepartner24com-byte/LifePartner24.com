@@ -66,9 +66,14 @@ function validateLedgerFreeText(label: string, value: string | null | undefined)
 function validateTransactionRef(_mode: PaymentMode, ref: string | null | undefined): string | null {
   const trimmed = ref?.trim() ?? "";
   if (!trimmed) return null;
-  if (containsProhibitedFinancialPattern(trimmed)) {
+  if (
+    trimmed.includes("@") ||
+    /upi:\/\//i.test(trimmed) ||
+    /[A-Za-z]{4}0[A-Za-z0-9]{6}/.test(trimmed) ||
+    /\d{16}/.test(trimmed)
+  ) {
     throw new ValidationError(
-      "Transaction reference must not contain a UPI ID, bank account number, IFSC, or card number",
+      "Transaction reference must not contain a UPI ID, IFSC, or card number",
     );
   }
   if (!/^[A-Za-z0-9_-]{3,40}$/.test(trimmed)) {
@@ -149,7 +154,7 @@ export async function recordLedgerReceiptDal(
     const txCols = getCollections(txDb);
     const caseRow = await txCols.cases.findOne(
       { id: input.caseId },
-      { projection: { id: 1, state: 1, planId: 1 } },
+      { projection: { id: 1, state: 1, planId: 1, version: 1 } },
     );
     if (!caseRow) throw new NotFoundError("Case not found");
 
@@ -199,10 +204,41 @@ export async function recordLedgerReceiptDal(
       { projection: { amountPaise: 1 } },
     );
     const totalPaidPaise = nonVoided.reduce((sum, r) => sum + r.amountPaise, 0);
-    await txCols.cases.updateOne(
-      { id: input.caseId },
-      { $set: { amountPaidPaise: totalPaidPaise, updatedAt: now } },
-    );
+    if (caseRow.state === "PaymentPending") {
+      await txCols.cases.updateOne(
+        { id: input.caseId },
+        {
+          $set: {
+            state: "PaymentConfirmed",
+            planId: resolvedPlanId,
+            amountPaidPaise: totalPaidPaise,
+            version: (caseRow.version ?? 0) + 1,
+            updatedAt: now,
+          },
+        },
+      );
+      const tId = generateId();
+      await txCols.caseTransitions.insertOne({
+        _id: tId,
+        id: tId,
+        caseId: caseRow.id,
+        transitionId: "T12",
+        fromState: "PaymentPending",
+        toState: "PaymentConfirmed",
+        closedOutcome: null,
+        actorType: "staff",
+        actorId: principal.staffId,
+        reasonCode: "payment_verified",
+        notesEnc: null,
+        requestId: principal.requestId,
+        createdAt: now,
+      });
+    } else {
+      await txCols.cases.updateOne(
+        { id: input.caseId },
+        { $set: { amountPaidPaise: totalPaidPaise, updatedAt: now } },
+      );
+    }
 
     await writeAuditInTx(principal, txDb, {
       action: "ledger.record",
@@ -233,6 +269,9 @@ export async function verifyLedgerReceiptDal(
 
     assertStaffPermission(principal, "P15");
 
+    if (existing.status === "verified") {
+      return mapLedgerRow(existing);
+    }
     if (existing.status !== "recorded") {
       throw new ConflictError("Only recorded ledger entries can be verified");
     }

@@ -124,7 +124,7 @@ describe("ManualOffsiteLedger (PaymentProvider), Single-Admin Verification & Voi
       ).rejects.toThrow(ValidationError);
     }
 
-    // Valid receipt recorded by Admin
+    // Valid receipt recorded by Single-Admin -> auto-verified & case transitions T12 -> PaymentConfirmed
     const entry = await ledger.recordReceipt(admin, {
       caseId,
       planId,
@@ -134,15 +134,15 @@ describe("ManualOffsiteLedger (PaymentProvider), Single-Admin Verification & Voi
       receivedOn: "2026-12-04",
       notes: "Confirmed on bank statement",
     });
-    expect(entry.status).toBe("recorded");
+    expect(entry.status).toBe("verified");
+    expect(entry.verifiedBy).toBe(admin.staffId);
     expect(entry.receiptNo).toMatch(/^LP-REC-FY\d{2}-\d{2}-\d{5}$/);
-    expect(await ledger.hasVerifiedPayment(admin, caseId)).toBe(false);
+    expect(await ledger.hasVerifiedPayment(admin, caseId)).toBe(true);
 
-    // Single admin verifies -> status=verified and case transitions T12 -> PaymentConfirmed
+    // Calling verifyReceipt again is idempotent for already-verified entries
     const verified = await ledger.verifyReceipt(admin, entry.id);
     expect(verified.status).toBe("verified");
     expect(verified.verifiedBy).toBe(admin.staffId);
-    expect(await ledger.hasVerifiedPayment(admin, caseId)).toBe(true);
 
     // Request void requires non-empty reason without prohibited patterns
     await expect(ledger.requestVoid(admin, entry.id, "   ")).rejects.toThrow(ValidationError);
