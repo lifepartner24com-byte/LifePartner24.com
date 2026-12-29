@@ -88,13 +88,6 @@ const envSchema = z
           message: "ALLOW_DEV_HOST_OVERRIDE must be false in production",
         });
       }
-      if (!data.TURNSTILE_SECRET_KEY) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["TURNSTILE_SECRET_KEY"],
-          message: "TURNSTILE_SECRET_KEY is required in production",
-        });
-      }
       if (data.EMAIL_PROVIDER !== "smtp" || !data.SMTP_HOST) {
         ctx.addIssue({
           code: "custom",

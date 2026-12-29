@@ -77,7 +77,9 @@ const contactSchema = z.object({
 publicRouter.post("/api/forms/contact", async (req, res) => {
   try {
     const body = contactSchema.parse(req.body);
-    const principal = await verifyPublicFormSecurity(req, body.turnstileToken, body.website);
+    const principal = await verifyPublicFormSecurity(req, body.turnstileToken, body.website, {
+      requireTurnstile: false,
+    });
     const result = await submitContactMessage(principal, {
       name: body.name,
       phone: body.phone,
@@ -113,7 +115,9 @@ const enquirySchema = z.object({
 publicRouter.post("/api/forms/event-enquiry", async (req, res) => {
   try {
     const body = enquirySchema.parse(req.body);
-    const principal = await verifyPublicFormSecurity(req, body.turnstileToken, body.website);
+    const principal = await verifyPublicFormSecurity(req, body.turnstileToken, body.website, {
+      requireTurnstile: false,
+    });
     const result = await submitEventEnquiry(principal, {
       name: body.name,
       phone: body.phone,

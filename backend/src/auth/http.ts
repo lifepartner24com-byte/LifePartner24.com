@@ -73,6 +73,7 @@ export async function verifyPublicFormSecurity(
   req: Request,
   turnstileToken: string | null | undefined,
   honeypotValue?: string | null,
+  options?: { requireTurnstile?: boolean },
 ) {
   if (honeypotValue && honeypotValue.trim().length > 0) {
     throw new ValidationError("Unable to process submission");
@@ -85,9 +86,11 @@ export async function verifyPublicFormSecurity(
     throw new UnauthorizedError(originCheck.reason);
   }
 
-  const ts = await verifyTurnstileToken(turnstileToken, extractClientIp(req));
-  if (!ts.success) {
-    throw new ValidationError("Please complete the verification challenge and try again.");
+  if (options?.requireTurnstile !== false) {
+    const ts = await verifyTurnstileToken(turnstileToken, extractClientIp(req));
+    if (!ts.success) {
+      throw new ValidationError("Please complete the verification challenge and try again.");
+    }
   }
 
   return buildAnonymousPrincipal(req);

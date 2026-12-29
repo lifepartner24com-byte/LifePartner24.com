@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Handshake,
+  Inbox,
   IndianRupee,
   LayoutDashboard,
   LogOut,
@@ -39,6 +40,7 @@ const ADMIN_NAV_GROUPS: ReadonlyArray<{
     items: [
       { href: "/admin/introductions", label: "Match Requests", icon: Handshake, exact: false },
       { href: "/admin/meetings", label: "Meetings", icon: Calendar, exact: false },
+      { href: "/admin/enquiries", label: "Enquiries", icon: Inbox, exact: false },
       { href: "/admin/ledger", label: "Ledger", icon: IndianRupee, exact: false },
     ],
   },

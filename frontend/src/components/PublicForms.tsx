@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { apiRequest } from "@/lib/format";
-import { TurnstileField } from "./TurnstileField";
 import { BusyButtonContent } from "./UiPrimitives";
 
 export function ContactFormClient() {
@@ -16,7 +15,6 @@ export function ContactFormClient() {
   const [topic, setTopic] = useState("Matrimony registration enquiry");
   const [message, setMessage] = useState("");
   const [consentAccepted, setConsentAccepted] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState("");
   const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +42,6 @@ export function ContactFormClient() {
           topic,
           message,
           consentAccepted: true,
-          turnstileToken,
           website,
         },
       });
@@ -179,8 +176,6 @@ export function ContactFormClient() {
         </span>
       </label>
 
-      <TurnstileField value={turnstileToken} onChange={setTurnstileToken} />
-
       <button
         type="submit"
         disabled={busy || previewMode}
@@ -204,7 +199,6 @@ export function EventEnquiryFormClient() {
   const [city, setCity] = useState("Hyderabad");
   const [message, setMessage] = useState("");
   const [consentAccepted, setConsentAccepted] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState("");
   const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -234,7 +228,6 @@ export function EventEnquiryFormClient() {
           city,
           message,
           consentAccepted: true,
-          turnstileToken,
           website,
         },
       });
@@ -385,8 +378,6 @@ export function EventEnquiryFormClient() {
           payment is ever collected through this site.
         </span>
       </label>
-
-      <TurnstileField value={turnstileToken} onChange={setTurnstileToken} />
 
       <button
         type="submit"
