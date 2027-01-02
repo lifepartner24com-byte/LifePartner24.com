@@ -53,6 +53,10 @@ export function proxy(request: NextRequest): NextResponse {
   requestHeaders.delete("x-lp-request-id");
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("x-lp-request-id", crypto.randomUUID());
+  const csp = secHeaders["Content-Security-Policy"];
+  if (csp) {
+    requestHeaders.set("Content-Security-Policy", csp);
+  }
 
   const response = NextResponse.next({
     request: { headers: requestHeaders },
